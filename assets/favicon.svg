@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <!-- Fondo cósmico profundo -->
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#111b36"/>
+      <stop offset="55%" stop-color="#070c1a"/>
+      <stop offset="100%" stop-color="#03050c"/>
+    </linearGradient>
+
+    <!-- Brillo radial superior izquierdo -->
+    <radialGradient id="glowCyan" cx="0.2" cy="0.15" r="0.75">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Borde luminoso galáctico -->
+    <linearGradient id="borderGrad" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.85"/>
+      <stop offset="50%" stop-color="#818cf8" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#22c55e" stop-opacity="0.8"/>
+    </linearGradient>
+
+    <!-- Degradado principal para la corchea doble -->
+    <linearGradient id="noteGrad" x1="16" y1="12" x2="50" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#bae6fd"/>
+      <stop offset="45%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#818cf8"/>
+    </linearGradient>
+
+    <!-- Degradado esmeralda-cian para la flecha de transposición -->
+    <linearGradient id="arrowGrad" x1="15" y1="12" x2="15" y2="26" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6ee7b7"/>
+      <stop offset="100%" stop-color="#22c55e"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Base cuadrada redondeada -->
+  <rect x="2.5" y="2.5" width="59" height="59" rx="15" fill="url(#bgGrad)"/>
+  <rect x="2.5" y="2.5" width="59" height="59" rx="15" fill="url(#glowCyan)"/>
+  <rect x="2.5" y="2.5" width="59" height="59" rx="15" stroke="url(#borderGrad)" stroke-width="2.5"/>
+
+  <!-- Flecha de transposición (arriba a la izquierda) -->
+  <path d="M15 12.5L20.2 18.2H16.8V25.5C16.8 26.3 16.1 27 15 27C13.9 27 13.2 26.3 13.2 25.5V18.2H9.8L15 12.5Z" fill="url(#arrowGrad)"/>
+
+  <!-- Corchea doble unida (♫) -->
+  <g fill="url(#noteGrad)">
+    <!-- Barra superior inclinada y plicas -->
+    <path d="M24.2 21.2C24.2 19.3 25.5 17.7 27.3 17.3L46.8 12.7C49.2 12.1 51.4 13.9 51.4 16.4V39.9H46.8V19.6L28.8 23.9V44.9H24.2V21.2Z"/>
+    <!-- Cabeza de nota izquierda -->
+    <ellipse cx="21.95" cy="45.8" rx="7" ry="5.3" transform="rotate(-17 21.95 45.8)"/>
+    <!-- Cabeza de nota derecha -->
+    <ellipse cx="44.55" cy="40.8" rx="7" ry="5.3" transform="rotate(-17 44.55 40.8)"/>
+  </g>
+</svg>
