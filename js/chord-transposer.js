@@ -431,14 +431,18 @@
       const nextLine = (lineIndex + 1 < lines.length) ? lines[lineIndex + 1] : null;
 
       if (currentIsChords) {
-        // Verificar si la línea siguiente es letra para fusionar automáticamente
-        const nextIsLyric = nextLine !== null &&
+        // Verificar si la línea siguiente es letra para fusionar automáticamente:
+        // No fusionar si la línea de acordes ya usa formato ChordPro explícito con corchetes ([Bm] [G] [D] [A])
+        // o si la línea siguiente ya tiene acordes incrustados ([Bm]Gracias...)
+        const nextIsPlainLyric = nextLine !== null &&
           nextLine.trim().length > 0 &&
+          !isBracketChordLine(rawLine) &&
+          !nextLine.includes('[') &&
           !nextLine.match(/^\s*\{([a-zA-Z_-]+):/) &&
           !isSectionHeader(nextLine) &&
           !(isChordLine(nextLine) || isBracketChordLine(nextLine));
 
-        if (nextIsLyric) {
+        if (nextIsPlainLyric) {
           // Fusionar acordes alineados sobre la letra
           const merged = injectChordsIntoLyrics(rawLine, nextLine);
           parsedLines.push({
