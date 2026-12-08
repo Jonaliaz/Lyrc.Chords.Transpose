@@ -2023,30 +2023,207 @@
    * Pinta el fondo difuminado agradable para lectura sobre el lienzo A4
    */
   function paintDiffusedPdfBackground(ctx, W, H) {
-    // Base degradada cálida marfil -> pergamino suave -> azul bruma muy tenue
-    const baseGrad = ctx.createLinearGradient(0, 0, W * 0.85, H);
-    baseGrad.addColorStop(0, '#fdfbf7');
-    baseGrad.addColorStop(0.5, '#f6f2e9');
-    baseGrad.addColorStop(1, '#eff4f8');
+    // 1. Base oscura azul noche / pizarra profunda con textura lumínica suave
+    const baseGrad = ctx.createLinearGradient(0, 0, W * 0.9, H);
+    baseGrad.addColorStop(0, '#070f1e');
+    baseGrad.addColorStop(0.5, '#0a162b');
+    baseGrad.addColorStop(1, '#0c1c35');
     ctx.fillStyle = baseGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // Esferas de color difuminadas suaves (agradables a la vista y de alto contraste con texto oscuro)
-    const blobs = [
-      { x: W * 0.08, y: H * 0.06, r: W * 0.62, color: 'rgba(186, 230, 253, 0.42)' }, // Celeste cielo suave
-      { x: W * 0.94, y: H * 0.14, r: W * 0.66, color: 'rgba(253, 230, 188, 0.45)' }, // Ámbar cálido pastel
-      { x: W * 0.88, y: H * 0.91, r: W * 0.68, color: 'rgba(216, 226, 255, 0.40)' }, // Lavanda/índigo suave
-      { x: W * 0.12, y: H * 0.88, r: W * 0.58, color: 'rgba(209, 250, 229, 0.34)' }  // Menta serena
+    // Resplandores ambientales tenues para dar profundidad a toda la hoja oscura
+    const ambientGlows = [
+      { x: W * 0.85, y: H * 0.85, r: W * 0.78, color: 'rgba(20, 128, 138, 0.16)' },
+      { x: W * 0.18, y: H * 0.22, r: W * 0.65, color: 'rgba(29, 78, 168, 0.13)' },
+      { x: W * 0.88, y: H * 0.12, r: W * 0.52, color: 'rgba(45, 180, 170, 0.12)' },
+      { x: W * 0.14, y: H * 0.82, r: W * 0.56, color: 'rgba(30, 90, 160, 0.12)' }
     ];
-
-    blobs.forEach(b => {
-      const radGrad = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.r);
-      radGrad.addColorStop(0, b.color);
-      radGrad.addColorStop(0.72, 'rgba(255, 255, 255, 0)');
-      radGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-      ctx.fillStyle = radGrad;
+    ambientGlows.forEach(g => {
+      const ag = ctx.createRadialGradient(g.x, g.y, 0, g.x, g.y, g.r);
+      ag.addColorStop(0, g.color);
+      ag.addColorStop(1, 'rgba(7, 15, 30, 0)');
+      ctx.fillStyle = ag;
       ctx.fillRect(0, 0, W, H);
     });
+
+    // Helper: dibuja una mancha orgánica de acuarela con bordes ondulados reales y halo de secado
+    const drawWatercolorPetal = (cx, cy, rx, ry, seed, palette, rotation = 0) => {
+      const steps = 76;
+      ctx.save();
+      ctx.translate(cx, cy);
+      if (rotation) ctx.rotate(rotation);
+
+      ctx.beginPath();
+      for (let i = 0; i <= steps; i++) {
+        const t = (i / steps) * Math.PI * 2;
+        const wobble =
+          1 +
+          0.13 * Math.sin(3 * t + seed * 1.7) +
+          0.09 * Math.cos(5 * t - seed * 2.3) +
+          0.06 * Math.sin(8 * t + seed * 3.1) +
+          0.035 * Math.cos(13 * t + seed * 4.7) +
+          0.02 * Math.sin(19 * t - seed * 1.9);
+        const px = Math.cos(t) * rx * wobble;
+        const py = Math.sin(t) * ry * wobble;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+
+      const maxR = Math.max(rx, ry) * 1.2;
+      const grad = ctx.createRadialGradient(-rx * 0.18, -ry * 0.18, maxR * 0.06, 0, 0, maxR);
+      grad.addColorStop(0, palette.inner);
+      grad.addColorStop(0.68, palette.mid);
+      grad.addColorStop(1, palette.edge);
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      if (palette.rim) {
+        ctx.strokeStyle = palette.rim;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+
+    // Paletas de acuarela (menta/agua/turquesa/cobalto inspiradas en el diseño de referencia sobre fondo oscuro)
+    const palMint = {
+      inner: 'rgba(94, 234, 212, 0.10)',
+      mid: 'rgba(94, 234, 212, 0.20)',
+      edge: 'rgba(45, 212, 191, 0.26)',
+      rim: 'rgba(153, 246, 228, 0.22)'
+    };
+    const palTeal = {
+      inner: 'rgba(20, 184, 166, 0.09)',
+      mid: 'rgba(20, 184, 166, 0.19)',
+      edge: 'rgba(13, 148, 136, 0.25)',
+      rim: 'rgba(94, 234, 212, 0.18)'
+    };
+    const palCyan = {
+      inner: 'rgba(56, 189, 248, 0.08)',
+      mid: 'rgba(56, 189, 248, 0.17)',
+      edge: 'rgba(14, 165, 233, 0.23)',
+      rim: 'rgba(125, 211, 252, 0.18)'
+    };
+    const palEmerald = {
+      inner: 'rgba(52, 211, 153, 0.08)',
+      mid: 'rgba(16, 185, 129, 0.17)',
+      edge: 'rgba(5, 150, 105, 0.23)',
+      rim: 'rgba(110, 231, 183, 0.18)'
+    };
+    const palSoftWash = {
+      inner: 'rgba(45, 212, 191, 0.04)',
+      mid: 'rgba(56, 189, 248, 0.08)',
+      edge: 'rgba(30, 104, 158, 0.12)',
+      rim: 'rgba(94, 234, 212, 0.09)'
+    };
+
+    // 2. Capas de acuarela orgánica: cascada principal inferior-derecha + acentos esparcidos por la hoja
+    const petals = [
+      // Lavados suaves de fondo esparcidos por la zona media e izquierda de la hoja
+      { x: W * 0.16, y: H * 0.24, rx: 125, ry: 95, seed: 1.2, pal: palSoftWash, rot: 0.3 },
+      { x: W * 0.26, y: H * 0.33, rx: 105, ry: 82, seed: 2.5, pal: palSoftWash, rot: -0.4 },
+      { x: W * 0.54, y: H * 0.48, rx: 145, ry: 108, seed: 3.8, pal: palSoftWash, rot: 0.5 },
+      { x: W * 0.14, y: H * 0.76, rx: 118, ry: 92, seed: 4.4, pal: palSoftWash, rot: -0.2 },
+      { x: W * 0.24, y: H * 0.84, rx: 96, ry: 78, seed: 5.1, pal: palTeal, rot: 0.4 },
+
+      // Ramillete superior derecho (donde se abre el marco superior)
+      { x: W * 0.95, y: H * 0.04, rx: 92, ry: 76, seed: 6.3, pal: palTeal, rot: -0.3 },
+      { x: W * 0.88, y: H * 0.08, rx: 78, ry: 64, seed: 7.7, pal: palMint, rot: 0.5 },
+      { x: W * 0.97, y: H * 0.14, rx: 84, ry: 70, seed: 8.9, pal: palCyan, rot: 0.2 },
+      { x: W * 0.82, y: H * 0.13, rx: 66, ry: 52, seed: 9.4, pal: palSoftWash, rot: -0.5 },
+      { x: W * 0.93, y: H * 0.22, rx: 68, ry: 58, seed: 10.2, pal: palEmerald, rot: 0.7 },
+
+      // Cascada floral de acuarela inferior derecha y lateral derecha (fiel a la imagen de referencia y más extendida)
+      { x: W * 0.52, y: H * 0.97, rx: 95, ry: 72, seed: 11.1, pal: palTeal, rot: -0.2 },
+      { x: W * 0.63, y: H * 0.94, rx: 108, ry: 84, seed: 12.4, pal: palMint, rot: 0.35 },
+      { x: W * 0.75, y: H * 0.96, rx: 115, ry: 88, seed: 13.7, pal: palCyan, rot: -0.4 },
+      { x: W * 0.88, y: H * 0.95, rx: 128, ry: 98, seed: 14.9, pal: palTeal, rot: 0.25 },
+      { x: W * 0.98, y: H * 0.92, rx: 112, ry: 96, seed: 15.6, pal: palEmerald, rot: -0.3 },
+      { x: W * 0.71, y: H * 0.87, rx: 96, ry: 78, seed: 16.8, pal: palEmerald, rot: 0.6 },
+      { x: W * 0.83, y: H * 0.84, rx: 114, ry: 92, seed: 17.3, pal: palMint, rot: -0.45 },
+      { x: W * 0.95, y: H * 0.80, rx: 118, ry: 94, seed: 18.5, pal: palCyan, rot: 0.15 },
+      { x: W * 0.78, y: H * 0.74, rx: 88, ry: 72, seed: 19.9, pal: palSoftWash, rot: -0.25 },
+      { x: W * 0.90, y: H * 0.70, rx: 106, ry: 86, seed: 20.4, pal: palTeal, rot: 0.5 },
+      { x: W * 0.98, y: H * 0.62, rx: 96, ry: 82, seed: 21.7, pal: palMint, rot: -0.35 },
+      { x: W * 0.92, y: H * 0.53, rx: 82, ry: 68, seed: 22.8, pal: palEmerald, rot: 0.4 },
+      { x: W * 0.99, y: H * 0.45, rx: 78, ry: 72, seed: 23.6, pal: palTeal, rot: -0.2 }
+    ];
+
+    petals.forEach(p => {
+      drawWatercolorPetal(p.x, p.y, p.rx, p.ry, p.seed, p.pal, p.rot);
+    });
+
+    // 3. Salpicaduras y gotas orgánicas de acuarela (como los trazos punteados de la referencia)
+    const drawDroplet = (x, y, r, seed, color) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.beginPath();
+      const pts = 18;
+      for (let i = 0; i <= pts; i++) {
+        const a = (i / pts) * Math.PI * 2;
+        const rad = r * (1 + 0.16 * Math.sin(3 * a + seed) + 0.10 * Math.cos(5 * a - seed));
+        const dx = Math.cos(a) * rad;
+        const dy = Math.sin(a) * rad;
+        if (i === 0) ctx.moveTo(dx, dy);
+        else ctx.lineTo(dx, dy);
+      }
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.restore();
+    };
+
+    const splatters = [
+      // Arco de gotas medio-derecho (igual que en la imagen de referencia)
+      { x: W * 0.84, y: H * 0.555, r: 3.6, s: 1.1, c: 'rgba(110, 231, 183, 0.52)' },
+      { x: W * 0.865, y: H * 0.562, r: 3.1, s: 2.3, c: 'rgba(94, 234, 212, 0.48)' },
+      { x: W * 0.89, y: H * 0.548, r: 3.8, s: 3.5, c: 'rgba(110, 231, 183, 0.54)' },
+      { x: W * 0.918, y: H * 0.535, r: 5.2, s: 4.7, c: 'rgba(52, 211, 153, 0.50)' },
+      { x: W * 0.91, y: H * 0.508, r: 2.4, s: 5.9, c: 'rgba(94, 234, 212, 0.44)' },
+
+      // Arco de gotas inferior-centro-derecho
+      { x: W * 0.675, y: H * 0.835, r: 2.8, s: 1.8, c: 'rgba(110, 231, 183, 0.46)' },
+      { x: W * 0.688, y: H * 0.855, r: 3.4, s: 2.9, c: 'rgba(94, 234, 212, 0.50)' },
+      { x: W * 0.706, y: H * 0.868, r: 2.6, s: 3.4, c: 'rgba(52, 211, 153, 0.48)' },
+      { x: W * 0.724, y: H * 0.878, r: 4.4, s: 4.2, c: 'rgba(45, 212, 191, 0.52)' },
+
+      // Motas intensas de pigmento dentro de las flores de acuarela inferiores
+      { x: W * 0.72, y: H * 0.92, r: 2.4, s: 2.1, c: 'rgba(167, 243, 208, 0.62)' },
+      { x: W * 0.742, y: H * 0.932, r: 2.9, s: 3.3, c: 'rgba(94, 234, 212, 0.65)' },
+      { x: W * 0.765, y: H * 0.942, r: 3.6, s: 4.5, c: 'rgba(52, 211, 153, 0.68)' },
+      { x: W * 0.782, y: H * 0.938, r: 2.1, s: 5.2, c: 'rgba(167, 243, 208, 0.60)' },
+      { x: W * 0.875, y: H * 0.885, r: 3.8, s: 1.6, c: 'rgba(52, 211, 153, 0.62)' },
+      { x: W * 0.858, y: H * 0.892, r: 2.0, s: 2.7, c: 'rgba(167, 243, 208, 0.55)' },
+
+      // Gotas sutiles en ramillete superior derecho e inferior izquierdo
+      { x: W * 0.79, y: H * 0.085, r: 2.8, s: 1.4, c: 'rgba(94, 234, 212, 0.44)' },
+      { x: W * 0.815, y: H * 0.102, r: 3.5, s: 2.6, c: 'rgba(56, 189, 248, 0.46)' },
+      { x: W * 0.88, y: H * 0.255, r: 2.7, s: 3.9, c: 'rgba(110, 231, 183, 0.42)' },
+      { x: W * 0.31, y: H * 0.875, r: 2.9, s: 4.8, c: 'rgba(94, 234, 212, 0.38)' },
+      { x: W * 0.335, y: H * 0.89, r: 2.1, s: 5.4, c: 'rgba(56, 189, 248, 0.36)' }
+    ];
+
+    splatters.forEach(sp => {
+      drawDroplet(sp.x, sp.y, sp.r, sp.s, sp.c);
+    });
+
+    // 4. Marco geométrico minimalista en L (superior parcial, izquierdo completo, inferior parcial)
+    const frameX = 16;
+    const frameTop = 20;
+    const frameBottom = H - 20;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(118, 224, 214, 0.72)';
+    ctx.lineWidth = 4.2;
+    ctx.lineCap = 'square';
+    ctx.lineJoin = 'miter';
+    ctx.beginPath();
+    ctx.moveTo(W * 0.88, frameTop);
+    ctx.lineTo(frameX, frameTop);
+    ctx.lineTo(frameX, frameBottom);
+    ctx.lineTo(W * 0.37, frameBottom);
+    ctx.stroke();
+    ctx.restore();
   }
 
   // Métricas compartidas para la generación de PDF A4 optimizado para lectura en celular
@@ -2054,9 +2231,9 @@
     PAGE_W: 794,
     PAGE_H: 1123,
     SCALE: 2,
-    PAD_X: 18,
-    PAD_TOP: 22,
-    PAD_BOTTOM: 20,
+    PAD_X: 32,
+    PAD_TOP: 44,
+    PAD_BOTTOM: 44,
     STANZA_GAP: 14
   };
 
@@ -2320,18 +2497,18 @@
     const fontSans = "'Plus Jakarta Sans', 'Inter', 'Segoe UI', system-ui, sans-serif";
     const fontMono = "'JetBrains Mono', Consolas, 'Courier New', monospace";
 
-    // Sombra sutil y fondo translúcido de la tarjeta de estrofa
+    // Sombra sutil y fondo cristal oscuro translúcido de la tarjeta de estrofa (deja traslucir la acuarela)
     ctx.save();
-    ctx.shadowColor = 'rgba(15, 23, 42, 0.05)';
-    ctx.shadowBlur = 12;
-    ctx.shadowOffsetY = 3;
+    ctx.shadowColor = 'rgba(2, 6, 18, 0.38)';
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetY = 4;
     drawRoundedRectPath(ctx, startX, startY, layout.width, layout.height, 14);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
+    ctx.fillStyle = 'rgba(8, 16, 32, 0.54)';
     ctx.fill();
     ctx.restore();
 
     drawRoundedRectPath(ctx, startX, startY, layout.width, layout.height, 14);
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.30)';
+    ctx.strokeStyle = 'rgba(118, 224, 214, 0.17)';
     ctx.lineWidth = 1;
     ctx.stroke();
 
@@ -2343,15 +2520,15 @@
       if (block.kind === 'section') {
         const bx = startX + block.x;
         drawRoundedRectPath(ctx, bx, by, block.w, block.h, 5);
-        ctx.fillStyle = 'rgba(219, 234, 254, 0.90)';
+        ctx.fillStyle = 'rgba(20, 184, 166, 0.20)';
         ctx.fill();
 
-        // Acento lateral izquierdo azul
-        ctx.fillStyle = '#2563eb';
+        // Acento lateral izquierdo verde agua/turquesa
+        ctx.fillStyle = '#5eead4';
         ctx.fillRect(bx, by + 2, 3.2, block.h - 4);
 
         ctx.font = `800 ${block.fontSize}px ${fontSans}`;
-        ctx.fillStyle = '#1e3a8a';
+        ctx.fillStyle = '#99f6e4';
         ctx.fillText(block.label, bx + 10 * fontScale, by + block.h / 2 + 0.5);
         return;
       }
@@ -2364,17 +2541,17 @@
             ctx.font = `800 ${block.chordSize}px ${fontMono}`;
             const badgeW = ctx.measureText(it.text).width + block.chordPadX * 2;
             drawRoundedRectPath(ctx, ix, by, badgeW, block.chordBoxH, 5);
-            ctx.fillStyle = 'rgba(224, 236, 255, 0.92)';
+            ctx.fillStyle = 'rgba(15, 36, 70, 0.82)';
             ctx.fill();
-            ctx.strokeStyle = 'rgba(37, 99, 235, 0.32)';
+            ctx.strokeStyle = 'rgba(94, 234, 212, 0.36)';
             ctx.lineWidth = 1;
             ctx.stroke();
 
-            ctx.fillStyle = '#1e3a8a';
+            ctx.fillStyle = '#7dd3fc';
             ctx.fillText(it.text, ix + block.chordPadX, by + block.chordBoxH / 2 + 0.5);
           } else {
             ctx.font = `600 ${block.lyricSize}px ${fontSans}`;
-            ctx.fillStyle = '#1e293b';
+            ctx.fillStyle = '#f1f5f9';
             ctx.fillText(it.text, ix, by + block.chordBoxH / 2 + 0.5);
           }
         });
@@ -2391,20 +2568,20 @@
           const ux = startX + u.x;
           if (u.chord) {
             drawRoundedRectPath(ctx, ux, by, u.chordW, block.chordBoxH, 5);
-            ctx.fillStyle = 'rgba(224, 236, 255, 0.92)';
+            ctx.fillStyle = 'rgba(15, 36, 70, 0.82)';
             ctx.fill();
-            ctx.strokeStyle = 'rgba(37, 99, 235, 0.32)';
+            ctx.strokeStyle = 'rgba(94, 234, 212, 0.36)';
             ctx.lineWidth = 1;
             ctx.stroke();
 
             ctx.font = `800 ${block.chordSize}px ${fontMono}`;
-            ctx.fillStyle = '#1e3a8a';
+            ctx.fillStyle = '#7dd3fc';
             ctx.fillText(u.chord, ux + block.chordPadX, by + block.chordBoxH / 2 + 0.5);
           }
 
           if (u.lyric) {
             ctx.font = `500 ${block.lyricSize}px ${fontSans}`;
-            ctx.fillStyle = '#1e293b';
+            ctx.fillStyle = '#f1f5f9';
             ctx.fillText(u.lyric, ux, lyricCenterY);
           }
         });
@@ -2444,7 +2621,7 @@
       // Título de la canción centrado en la parte superior
       const titleText = meta.title || 'Canción Sin Título';
       ctx.font = `800 36px ${fontSans}`;
-      ctx.fillStyle = '#0f172a';
+      ctx.fillStyle = '#f8fafc';
       ctx.textAlign = 'center';
       ctx.fillText(titleText, centerX, PAD_TOP + 20, INNER_W);
 
@@ -2453,7 +2630,7 @@
       // Artista centrado debajo del título
       if (meta.artist) {
         ctx.font = `600 21px ${fontSans}`;
-        ctx.fillStyle = '#475569';
+        ctx.fillStyle = '#94a3b8';
         ctx.fillText(meta.artist, centerX, headerY + 11, INNER_W);
         headerY += 32;
       } else {
@@ -2471,16 +2648,19 @@
         row.items.forEach(p => {
           drawRoundedRectPath(ctx, pillX, rowY, p.w, pillLayout.pillH, 9);
           if (p.primary) {
-            ctx.fillStyle = '#1e3a8a';
+            ctx.fillStyle = 'rgba(13, 148, 136, 0.85)';
             ctx.fill();
+            ctx.strokeStyle = 'rgba(153, 246, 228, 0.55)';
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
             ctx.fillStyle = '#ffffff';
           } else {
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.84)';
+            ctx.fillStyle = 'rgba(12, 24, 46, 0.76)';
             ctx.fill();
-            ctx.strokeStyle = 'rgba(100, 116, 139, 0.30)';
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
             ctx.lineWidth = 1;
             ctx.stroke();
-            ctx.fillStyle = '#334155';
+            ctx.fillStyle = '#cbd5e1';
           }
           ctx.fillText(p.text, pillX + 13, rowY + pillLayout.pillH / 2 + 0.5, p.w - 26);
           pillX += p.w + pillLayout.pillGapX;
@@ -2494,60 +2674,11 @@
       ctx.beginPath();
       ctx.moveTo(PAD_X, headerY);
       ctx.lineTo(PAGE_W - PAD_X, headerY);
-      ctx.strokeStyle = 'rgba(30, 58, 138, 0.16)';
+      ctx.strokeStyle = 'rgba(118, 224, 214, 0.24)';
       ctx.lineWidth = 1.2;
       ctx.stroke();
 
       contentStartY = headerY + 14;
-    } else {
-      // Encabezado compacto centrado para hojas 2..N
-      const titleLabel = meta.title || 'Canción Sin Título';
-      const subLabel = meta.artist ? `  •  ${meta.artist}` : '';
-      const keyLabel = `Tono: ${effectiveKey}`;
-
-      ctx.font = `700 15px ${fontSans}`;
-      const kw = ctx.measureText(keyLabel).width + 24;
-      const gapToKey = 12;
-      const maxTextW = Math.max(120, INNER_W - kw - gapToKey);
-
-      ctx.font = `800 19px ${fontSans}`;
-      const tw = ctx.measureText(titleLabel).width;
-      ctx.font = `600 17px ${fontSans}`;
-      const sw = subLabel ? ctx.measureText(subLabel).width : 0;
-      const usedTextW = Math.min(maxTextW, tw + sw);
-
-      const totalContW = usedTextW + gapToKey + kw;
-      let startX = Math.max(PAD_X, centerX - totalContW / 2);
-
-      ctx.textAlign = 'left';
-      ctx.font = `800 19px ${fontSans}`;
-      ctx.fillStyle = '#0f172a';
-      const clampedTitleW = Math.min(tw, maxTextW);
-      ctx.fillText(titleLabel, startX, PAD_TOP + 14, clampedTitleW);
-
-      if (subLabel && maxTextW - clampedTitleW > 40) {
-        ctx.font = `600 17px ${fontSans}`;
-        ctx.fillStyle = '#475569';
-        ctx.fillText(subLabel, startX + clampedTitleW, PAD_TOP + 14, maxTextW - clampedTitleW);
-      }
-
-      const kx = startX + usedTextW + gapToKey;
-      drawRoundedRectPath(ctx, kx, PAD_TOP, kw, 28, 8);
-      ctx.fillStyle = '#1e3a8a';
-      ctx.fill();
-      ctx.font = `700 15px ${fontSans}`;
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText(keyLabel, kx + 12, PAD_TOP + 14.5);
-
-      const lineY = PAD_TOP + 36;
-      ctx.beginPath();
-      ctx.moveTo(PAD_X, lineY);
-      ctx.lineTo(PAGE_W - PAD_X, lineY);
-      ctx.strokeStyle = 'rgba(30, 58, 138, 0.14)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-
-      contentStartY = lineY + 14;
     }
 
     // 3. Dibujar las estrofas completas asignadas a esta página
@@ -2556,7 +2687,7 @@
 
     if (pageStanzaLayouts.length === 0) {
       ctx.font = `italic 500 18px ${fontSans}`;
-      ctx.fillStyle = '#64748b';
+      ctx.fillStyle = '#94a3b8';
       ctx.fillText('(Sin letra ni acordes)', PAD_X + 8, yCursor + 20);
     } else {
       pageStanzaLayouts.forEach(stLayout => {
@@ -2570,14 +2701,14 @@
     ctx.beginPath();
     ctx.moveTo(PAD_X, footerLineY);
     ctx.lineTo(PAGE_W - PAD_X, footerLineY);
-    ctx.strokeStyle = 'rgba(100, 116, 139, 0.22)';
+    ctx.strokeStyle = 'rgba(118, 224, 214, 0.20)';
     ctx.lineWidth = 1;
     ctx.stroke();
 
     const footerLeft = `${meta.title || 'Canción'}${meta.artist ? ' — ' + meta.artist : ''}`;
     const footerRight = `Página ${pageIndex + 1} de ${totalPages}`;
     ctx.font = `600 14.5px ${fontSans}`;
-    ctx.fillStyle = '#64748b';
+    ctx.fillStyle = '#94a3b8';
     const rw = ctx.measureText(footerRight).width;
     ctx.fillText(footerLeft, PAD_X, footerLineY + 15, Math.max(120, INNER_W - rw - 16));
     ctx.fillText(footerRight, PAGE_W - PAD_X - rw, footerLineY + 15);
@@ -2612,7 +2743,7 @@
     seedCanvas.width = 100;
     seedCanvas.height = 100;
     const sCtx = seedCanvas.getContext('2d');
-    sCtx.fillStyle = '#fbf8f1';
+    sCtx.fillStyle = '#070f1e';
     sCtx.fillRect(0, 0, 100, 100);
 
     const pdf = await html2pdf()
@@ -2688,7 +2819,7 @@
 
       const pillLayout = layoutPdfHeaderPills(measureCtx, meta, displayKey, INNER_W, fontSans);
       const firstPageHeaderEnd = PDF_METRICS.PAD_TOP + 45 + (meta.artist ? 32 : 5) + pillLayout.totalHeight + 13 + 14;
-      const contPageHeaderEnd = PDF_METRICS.PAD_TOP + 36 + 14;
+      const contPageHeaderEnd = PDF_METRICS.PAD_TOP;
       const footerTop = PDF_METRICS.PAGE_H - PDF_METRICS.PAD_BOTTOM - 20 - 12;
 
       const availFirstPage = footerTop - firstPageHeaderEnd;
