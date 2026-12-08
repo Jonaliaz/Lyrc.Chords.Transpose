@@ -165,8 +165,8 @@
 
     // Si no es explícito (ej. escaneando palabras en texto plano), evitar palabras comunes del español
     if (!isExplicit) {
-      const falsePositives = ['Y', 'O', 'E', 'DE', 'EL', 'EN', 'NO', 'SE', 'TE', 'AL', 'CON', 'POR', 'QUE', 'DEL'];
-      if (falsePositives.includes(trimmed.toUpperCase())) {
+      const falsePositives = ['Y', 'O', 'DE', 'EL', 'EN', 'NO', 'SE', 'TE', 'AL', 'CON', 'POR', 'QUE', 'DEL'];
+      if (trimmed === 'e' || falsePositives.includes(trimmed.toUpperCase())) {
         return false;
       }
     }
@@ -211,11 +211,26 @@
   }
 
   /**
+   * Limpia caracteres invisibles, espacios Unicode y símbolos musicales ♯/♭
+   * que suelen aparecer al copiar canciones desde páginas web o documentos
+   */
+  function sanitizeMusicalText(text) {
+    if (!text || typeof text !== 'string') return '';
+    return text
+      .replace(/\r\n?/g, '\n')
+      .replace(/[\u200B-\u200D\uFEFF]/g, '')
+      .replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, ' ')
+      .replace(/♯/g, '#')
+      .replace(/♭/g, 'b');
+  }
+
+  /**
    * Analiza una línea de texto para determinar si contiene únicamente acordes
    */
   function isChordLine(line) {
     if (!line || typeof line !== 'string') return false;
-    const trimmed = line.trim();
+    const sanitized = sanitizeMusicalText(line);
+    const trimmed = sanitized.trim();
     if (trimmed.length === 0) return false;
 
     // Si tiene corchetes, verificar si son exclusivamente acordes
@@ -229,8 +244,8 @@
 
     let validChords = 0;
     for (const token of tokens) {
-      // Ignorar barras de compás o separadores musicales como |, -, /, :
-      if (/^[\s\-|/\.:()]+$/.test(token)) {
+      // Ignorar barras de compás, separadores o marcadores de repetición como |, -, /, :, (x2), x2, 2x
+      if (/^[\s\-–—|/\.:()•·*]+$/.test(token) || /^\(?(?:x\d+|\d+x)\)?$/i.test(token)) {
         continue;
       }
       const cleanToken = token.replace(/^[\(\[\{]+|[\)\]\},]+$/g, '');
@@ -274,10 +289,111 @@
   }
 
   /**
+   * Expande tabulaciones a espacios para preservar la alineación de columnas
+   */
+  function expandTabs(line, tabSize = 4) {
+    if (!line || !line.includes('\t')) return line;
+    let out = '';
+    for (let i = 0; i < line.length; i++) {
+      if (line[i] === '\t') {
+        const spaces = tabSize - (out.length % tabSize);
+        out += ' '.repeat(spaces);
+      } else {
+        out += line[i];
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Corrige y normaliza un acorde (capitalización de nota raíz y bajo, sin corchetes/paréntesis)
+   */
+  function normalizeChord(chord) {
+    if (!chord || typeof chord !== 'string') return '';
+    const cleaned = chord.trim().replace(/^[\(\[\{]+|[\)\]\},]+$/g, '').trim();
+    const match = cleaned.match(CHORD_REGEX);
+    if (!match) return cleaned;
+
+    const rootNote = normalizeNoteCase(match[1]);
+    const modifier = match[2] || '';
+    const bassNote = match[3] ? '/' + normalizeNoteCase(match[3]) : '';
+
+    return rootNote + modifier + bassNote;
+  }
+
+  /**
+   * Encuentra la posición del lado más cercano (inicio o fin) de la palabra más próxima en la línea de letra.
+   * En caso de empate dentro de la misma palabra o entre fin de una y comienzo de la siguiente,
+   * prioriza el inicio de la palabra (ej. [A]HOLA).
+   */
+  function findClosestWordBoundary(lyricLine, targetIndex) {
+    const words = [];
+    const wordRegex = /\S+/g;
+    let match;
+    while ((match = wordRegex.exec(lyricLine)) !== null) {
+      words.push({ start: match.index, end: match.index + match[0].length });
+    }
+
+    if (words.length === 0) {
+      return Math.min(Math.max(0, targetIndex), lyricLine.length);
+    }
+
+    let bestPos = words[0].start;
+    let bestDist = Infinity;
+    let bestIsStart = false;
+
+    for (const w of words) {
+      const distStart = Math.abs(targetIndex - w.start);
+      if (distStart < bestDist || (distStart === bestDist && !bestIsStart)) {
+        bestDist = distStart;
+        bestPos = w.start;
+        bestIsStart = true;
+      }
+
+      const distEnd = Math.abs(targetIndex - w.end);
+      if (distEnd < bestDist) {
+        bestDist = distEnd;
+        bestPos = w.end;
+        bestIsStart = false;
+      }
+    }
+
+    return bestPos;
+  }
+
+  /**
+   * Detecta si un texto pegado contiene al menos una línea de acordes ubicada encima de una línea de letra
+   */
+  function hasChordsAboveLyrics(text) {
+    if (!text || typeof text !== 'string') return false;
+    const lines = sanitizeMusicalText(text).split('\n');
+
+    for (let i = 0; i < lines.length - 1; i++) {
+      const currentLine = lines[i];
+      const nextLine = lines[i + 1];
+
+      const currentIsChords = isChordLine(currentLine) || isBracketChordLine(currentLine);
+      const nextIsLyric = nextLine !== null &&
+        nextLine.trim().length > 0 &&
+        !nextLine.includes('[') &&
+        !nextLine.match(/^\s*\{([a-zA-Z_-]+):/) &&
+        !isSectionHeader(nextLine) &&
+        !(isChordLine(nextLine) || isBracketChordLine(nextLine));
+
+      if (currentIsChords && nextIsLyric) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  /**
    * Convierte un texto con líneas intercaladas (acordes sobre letra) a formato estándar con tags [Acorde]
    */
   function mergeChordsAndLyricsToChordPro(text) {
-    const lines = text.split('\n');
+    if (!text || typeof text !== 'string') return '';
+    const lines = sanitizeMusicalText(text).split('\n');
     const resultLines = [];
     let i = 0;
 
@@ -288,12 +404,13 @@
       const currentIsChords = isChordLine(currentLine) || isBracketChordLine(currentLine);
       const nextIsLyric = nextLine !== null &&
         nextLine.trim().length > 0 &&
+        !nextLine.includes('[') &&
         !nextLine.match(/^\s*\{([a-zA-Z_-]+):/) &&
         !isSectionHeader(nextLine) &&
         !(isChordLine(nextLine) || isBracketChordLine(nextLine));
 
       if (currentIsChords && nextIsLyric) {
-        // Combinar currentLine con nextLine
+        // Combinar currentLine con nextLine alineando al lado más cercano de cada palabra
         const merged = injectChordsIntoLyrics(currentLine, nextLine);
         resultLines.push(merged);
         i += 2; // Avanzar ambas líneas
@@ -307,47 +424,64 @@
   }
 
   /**
-   * Inserta los acordes de una línea con posiciones de espacios exactos dentro de la línea de letra
+   * Corrige y formatea una canción pegada con acordes en la línea superior
+   */
+  function formatPastedChordsAboveLyrics(text) {
+    if (!text || typeof text !== 'string') return '';
+    return mergeChordsAndLyricsToChordPro(text);
+  }
+
+  /**
+   * Inserta los acordes de una línea superior en el lado más cercano de la palabra correspondiente
+   * de la línea de letra inferior con formato estándar [Acorde]Palabra
    */
   function injectChordsIntoLyrics(chordLine, lyricLine) {
+    const expandedChordLine = expandTabs(sanitizeMusicalText(chordLine));
+    const expandedLyricLine = expandTabs(sanitizeMusicalText(lyricLine));
     const chords = [];
 
     // Si la línea tiene formato de corchetes [Bm]   [G]
-    if (chordLine.includes('[') && chordLine.includes(']')) {
+    if (expandedChordLine.includes('[') && expandedChordLine.includes(']')) {
       const regex = /\[(.*?)\]/g;
       let match;
-      while ((match = regex.exec(chordLine)) !== null) {
+      while ((match = regex.exec(expandedChordLine)) !== null) {
         const chord = match[1].trim();
         if (isValidChord(chord, true)) {
-          chords.push({ chord: chord, index: match.index });
+          chords.push({ chord: normalizeChord(chord), index: match.index });
         }
       }
     } else {
       // Formato texto plano libre sin corchetes
       const regex = /\S+/g;
       let match;
-      while ((match = regex.exec(chordLine)) !== null) {
+      while ((match = regex.exec(expandedChordLine)) !== null) {
         const token = match[0].replace(/^[\(\[\{]+|[\)\]\},]+$/g, '');
         if (isValidChord(token)) {
-          chords.push({ chord: token, index: match.index });
+          chords.push({ chord: normalizeChord(token), index: match.index });
         }
       }
     }
 
-    if (chords.length === 0) return lyricLine;
+    if (chords.length === 0) return expandedLyricLine;
 
-    // Insertar de atrás hacia adelante para no alterar los índices
-    let result = lyricLine;
-    const maxIndex = chords[chords.length - 1].index;
-    if (result.length < maxIndex) {
-      result = result.padEnd(maxIndex, ' ');
+    // Agrupar acordes por su posición final (lado más cercano de la palabra más próxima)
+    const groupedByPos = new Map();
+    for (const item of chords) {
+      const snappedPos = findClosestWordBoundary(expandedLyricLine, item.index);
+      if (!groupedByPos.has(snappedPos)) {
+        groupedByPos.set(snappedPos, []);
+      }
+      groupedByPos.get(snappedPos).push(item.chord);
     }
 
-    for (let c = chords.length - 1; c >= 0; c--) {
-      const item = chords[c];
-      const pos = Math.min(item.index, result.length);
-      const cleanChord = item.chord.replace(/^\[+|\]+$/g, '').trim();
-      result = result.slice(0, pos) + `[${cleanChord}]` + result.slice(pos);
+    // Insertar de atrás hacia adelante para no alterar los índices
+    const sortedPositions = Array.from(groupedByPos.keys()).sort((a, b) => b - a);
+    let result = expandedLyricLine;
+
+    for (const pos of sortedPositions) {
+      const chordsAtPos = groupedByPos.get(pos);
+      const chordTag = chordsAtPos.map(c => `[${c}]`).join(' ');
+      result = result.slice(0, pos) + chordTag + result.slice(pos);
     }
 
     return result;
@@ -566,6 +700,10 @@
     isChordLine,
     isBracketChordLine,
     isSectionHeader,
+    normalizeChord,
+    findClosestWordBoundary,
+    hasChordsAboveLyrics,
+    formatPastedChordsAboveLyrics,
     injectChordsIntoLyrics,
     mergeChordsAndLyricsToChordPro,
     parseSong,

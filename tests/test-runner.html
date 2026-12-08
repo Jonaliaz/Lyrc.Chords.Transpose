@@ -118,6 +118,77 @@
     assert("'Fa#m7b5' es acorde válido", ChordTransposer.isValidChord("Fa#m7b5"), true);
     assert("'Sol/Si' es acorde válido", ChordTransposer.isValidChord("Sol/Si"), true);
     assert("'Am7/G' es acorde válido", ChordTransposer.isValidChord("Am7/G"), true);
+    assert("'E' mayúscula es acorde válido", ChordTransposer.isValidChord("E"), true);
+    assert("'e' minúscula no es acorde en texto plano", ChordTransposer.isValidChord("e"), false);
+
+    // 13b. Normalización de acordes y alineación al lado más cercano de la palabra
+    assert("normalizeChord 'a' -> 'A'", ChordTransposer.normalizeChord("a"), "A");
+    assert("normalizeChord 'LA' -> 'La'", ChordTransposer.normalizeChord("LA"), "La");
+    assert("normalizeChord 'fa#m7' -> 'Fa#m7'", ChordTransposer.normalizeChord("fa#m7"), "Fa#m7");
+    assert("normalizeChord 'SOL/SI' -> 'Sol/Si'", ChordTransposer.normalizeChord("SOL/SI"), "Sol/Si");
+
+    assert(
+      "Acorde desplazado hacia el inicio de palabra se ajusta al inicio",
+      ChordTransposer.injectChordsIntoLyrics(" A", "HOLA mundo"),
+      "[A]HOLA mundo"
+    );
+    assert(
+      "Acorde centrado en palabra (empate) prefiere inicio",
+      ChordTransposer.injectChordsIntoLyrics("  LA", "HOLA mundo"),
+      "[La]HOLA mundo"
+    );
+    assert(
+      "Acorde cerca del final de palabra se ajusta al final",
+      ChordTransposer.injectChordsIntoLyrics("   A", "HOLA mundo"),
+      "HOLA[A] mundo"
+    );
+    assert(
+      "Acorde en espacio equidistante entre palabras prefiere inicio de la siguiente",
+      ChordTransposer.injectChordsIntoLyrics("     A", "HOLA  MUNDO"),
+      "HOLA  [A]MUNDO"
+    );
+    assert(
+      "Acorde más allá del final de la línea se ajusta al final de la última palabra",
+      ChordTransposer.injectChordsIntoLyrics("A               G", "HOLA mundo"),
+      "[A]HOLA mundo[G]"
+    );
+    assert(
+      "Dos acordes en el mismo borde se separan con espacio",
+      ChordTransposer.injectChordsIntoLyrics("A           G   D", "HOLA mundo"),
+      "[A]HOLA mundo[G] [D]"
+    );
+
+    // 13c. Detección y formato automático de canción pegada con acordes arriba
+    const pastedSong = "A    E\r\nHOLA mundo\r\n  LA    MI\r\nHOLA de nuevo";
+    assert("hasChordsAboveLyrics detecta acordes arriba con CRLF y acorde E", ChordTransposer.hasChordsAboveLyrics(pastedSong), true);
+    assert(
+      "formatPastedChordsAboveLyrics convierte y normaliza canción completa",
+      ChordTransposer.formatPastedChordsAboveLyrics(pastedSong),
+      "[A]HOLA [E]mundo\n[La]HOLA de [Mi]nuevo"
+    );
+
+    const alreadyChordPro = "[Intro]\n[Bm]   [G]   [D]   [A]\n[Bm]   ¡Gracias... totales!";
+    assert("hasChordsAboveLyrics ignora canciones ya en formato ChordPro", ChordTransposer.hasChordsAboveLyrics(alreadyChordPro), false);
+
+    // 13d. Ejemplo real con espacios Unicode (NBSP), sostenidos Unicode (♯), slash chords y acordes al final
+    const realExample = [
+      "D",
+      "Desde ese día en que te conocí",
+      "\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0E",
+      "Desde ese día comencé a vivir",
+      "            A                     E/G♯",
+      "Yo estaba muerto y tú me diste aliento",
+      "              \u200BF♯m",
+      "Cuando me faltaba"
+    ].join("\r\n");
+    const expectedRealExample = [
+      "[D]Desde ese día en que te conocí",
+      "Desde ese [E]día comencé a vivir",
+      "Yo estaba [A]muerto y tú me diste [E/G#]aliento",
+      "Cuando me faltaba[F#m]"
+    ].join("\n");
+    assert("hasChordsAboveLyrics detecta ejemplo real con NBSP, ♯ y ZWSP", ChordTransposer.hasChordsAboveLyrics(realExample), true);
+    assert("formatPastedChordsAboveLyrics formatea exactamente el ejemplo real", ChordTransposer.formatPastedChordsAboveLyrics(realExample), expectedRealExample);
 
     // 14. Pruebas Unitarias de ProjectsManager
     if (typeof ProjectsManager !== 'undefined') {

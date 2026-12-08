@@ -77,7 +77,6 @@
     projectDropdownMenu: document.getElementById('projectDropdownMenu'),
     projectSelector: document.getElementById('projectSelector'),
     groupUserProjects: document.getElementById('groupUserProjects'),
-    groupExamples: document.getElementById('groupExamples'),
     btnOpenProjects: document.getElementById('btnOpenProjects'),
     btnSaveProject: document.getElementById('btnSaveProject'),
     btnSaveAsProject: document.getElementById('btnSaveAsProject'),
@@ -104,7 +103,6 @@
     btnEmptyNewProject: document.getElementById('btnEmptyNewProject'),
     projectSearchInput: document.getElementById('projectSearchInput'),
     userProjectsList: document.getElementById('userProjectsList'),
-    examplesList: document.getElementById('examplesList'),
     emptyProjectsView: document.getElementById('emptyProjectsView'),
     userProjectsCountBadge: document.getElementById('userProjectsCountBadge'),
     btnExportAllBackup: document.getElementById('btnExportAllBackup'),
@@ -314,7 +312,7 @@
         state.currentProjectId = null;
         render();
       } else {
-        loadExample('musica-ligera', true);
+        loadBlankSong(true);
       }
     }
 
@@ -390,12 +388,12 @@
   }
 
   /**
-   * Llena las opciones del selector dropdown en el header (proyectos y ejemplos)
+   * Llena las opciones del selector dropdown en el header (proyectos guardados)
    */
   function populateProjectSelector() {
-    if (!elements.projectSelector || !elements.groupUserProjects || !elements.groupExamples) return;
+    if (!elements.projectSelector || !elements.groupUserProjects) return;
 
-    // 1. Proyectos de usuario
+    // Proyectos de usuario
     elements.groupUserProjects.innerHTML = '';
     const projects = ProjectsManager.getAll();
     if (projects.length === 0) {
@@ -415,17 +413,6 @@
       });
     }
 
-    // 2. Ejemplos
-    elements.groupExamples.innerHTML = '';
-    if (typeof SONG_EXAMPLES !== 'undefined') {
-      SONG_EXAMPLES.forEach(ex => {
-        const opt = document.createElement('option');
-        opt.value = `example:${ex.id}`;
-        opt.textContent = ex.artist ? `${ex.artist} - ${ex.title}` : ex.title;
-        elements.groupExamples.appendChild(opt);
-      });
-    }
-
     if (elements.userProjectsCountBadge) {
       elements.userProjectsCountBadge.textContent = projects.length;
     }
@@ -435,12 +422,53 @@
    * Enlaza todos los escuchadores de eventos principales
    */
   function bindEvents() {
+    let handledByPasteEvent = false;
+
     // Entrada de texto en el editor
-    elements.songInput.addEventListener('input', () => {
+    elements.songInput.addEventListener('input', (e) => {
+      if (!handledByPasteEvent && e && e.inputType === 'insertFromPaste') {
+        const currentText = elements.songInput.value;
+        if (ChordTransposer.hasChordsAboveLyrics(currentText)) {
+          const converted = ChordTransposer.formatPastedChordsAboveLyrics(currentText);
+          elements.songInput.value = converted;
+          showToast('¡Acordes detectados arriba y alineados automáticamente!', 'success', 3500);
+        }
+      }
+      handledByPasteEvent = false;
       localStorage.setItem('lyrchords_current_song', elements.songInput.value);
       updateSongStats();
       updateProjectStatusUI();
       render();
+    });
+
+    // Detección y corrección automática al pegar letras con acordes en la línea superior
+    elements.songInput.addEventListener('paste', (e) => {
+      const clipboardData = e.clipboardData || window.clipboardData;
+      if (!clipboardData) return;
+      const pastedText = clipboardData.getData('text/plain') || clipboardData.getData('text');
+      if (!pastedText) return;
+
+      if (ChordTransposer.hasChordsAboveLyrics(pastedText)) {
+        e.preventDefault();
+        handledByPasteEvent = true;
+        const converted = ChordTransposer.formatPastedChordsAboveLyrics(pastedText);
+        const textarea = elements.songInput;
+        const startPos = textarea.selectionStart;
+        const endPos = textarea.selectionEnd;
+        const currentVal = textarea.value;
+
+        textarea.value = currentVal.substring(0, startPos) + converted + currentVal.substring(endPos);
+        const newCursorPos = startPos + converted.length;
+        textarea.selectionStart = newCursorPos;
+        textarea.selectionEnd = newCursorPos;
+
+        localStorage.setItem('lyrchords_current_song', textarea.value);
+        updateSongStats();
+        updateProjectStatusUI();
+        render();
+        showToast('¡Acordes detectados arriba y alineados automáticamente!', 'success', 3500);
+        setTimeout(() => { handledByPasteEvent = false; }, 0);
+      }
     });
 
     // Botones de transposición
@@ -492,9 +520,10 @@
     // Formatear dos líneas de acordes clásicos
     elements.btnFormatTwoLines.addEventListener('click', () => {
       const text = elements.songInput.value;
-      const converted = ChordTransposer.mergeChordsAndLyricsToChordPro(text);
+      const converted = ChordTransposer.formatPastedChordsAboveLyrics(text);
       elements.songInput.value = converted;
       localStorage.setItem('lyrchords_current_song', converted);
+      updateSongStats();
       render();
       updateProjectStatusUI();
       showToast('¡Listo! Acordes alineados sobre la letra');
@@ -636,9 +665,6 @@
       if (val.startsWith('project:')) {
         const id = val.replace('project:', '');
         promptIfDirty(() => loadProject(id));
-      } else if (val.startsWith('example:')) {
-        const id = val.replace('example:', '');
-        promptIfDirty(() => loadExample(id));
       }
 
       e.target.value = '';
@@ -874,10 +900,7 @@
    */
   function createNewSongWithCheck() {
     promptIfDirty(() => {
-      loadExample('plantilla-vacia');
-      state.currentProjectId = null;
-      ProjectsManager.setCurrentProjectId(null);
-      updateProjectStatusUI();
+      loadBlankSong(true);
       showToast('Nueva canción en blanco lista para editar');
     });
   }
@@ -1034,7 +1057,6 @@
     if (tabBtn) tabBtn.click();
 
     renderProjectsList();
-    renderExamplesList();
   }
 
   /**
@@ -1161,52 +1183,6 @@
   }
 
   /**
-   * Renderiza la lista de ejemplos en el modal
-   */
-  function renderExamplesList() {
-    if (!elements.examplesList || typeof SONG_EXAMPLES === 'undefined') return;
-    elements.examplesList.innerHTML = '';
-
-    SONG_EXAMPLES.forEach(ex => {
-      const card = document.createElement('div');
-      card.className = 'project-card';
-      const snippet = (ex.content || '').replace(/\{.*?\}/g, '').replace(/\[(.*?)\]/g, '$1 ').trim().substring(0, 95);
-
-      card.innerHTML = `
-        <div>
-          <div class="project-card-header">
-            <div>
-              <div class="project-card-title">${escapeHtml(ex.title)}</div>
-              <div class="project-card-artist">${escapeHtml(ex.artist)}</div>
-            </div>
-            <span class="meta-chip key-chip" style="font-size:0.75rem;">${ex.key || 'C'}</span>
-          </div>
-          <div class="project-card-preview" style="margin-top:0.5rem;">${escapeHtml(snippet)}...</div>
-        </div>
-        <div class="project-card-actions">
-          <button class="btn btn-sm btn-primary btn-load-ex gap-1">
-            <i data-lucide="play-circle" class="w-3.5 h-3.5"></i>
-            <span>Cargar Ejemplo</span>
-          </button>
-        </div>
-      `;
-
-      card.querySelector('.btn-load-ex').addEventListener('click', () => {
-        promptIfDirty(() => {
-          loadExample(ex.id);
-          closeProjectsModal();
-        });
-      });
-
-      elements.examplesList.appendChild(card);
-    });
-
-    if (typeof lucide !== 'undefined') {
-      lucide.createIcons();
-    }
-  }
-
-  /**
    * Carga un proyecto guardado por su ID
    */
   function loadProject(id, skipToast = false) {
@@ -1235,19 +1211,16 @@
   }
 
   /**
-   * Carga una canción de los ejemplos disponibles
+   * Carga una plantilla de canción nueva en blanco
    */
-  function loadExample(exampleId, skipToast = false) {
-    if (typeof SONG_EXAMPLES === 'undefined') return;
-    const example = SONG_EXAMPLES.find(ex => ex.id === exampleId);
-    if (!example) return;
-
-    elements.songInput.value = example.content;
-    state.cleanSnapshot = example.content;
+  function loadBlankSong(skipToast = false) {
+    const blankContent = `{title: Nueva Canción}\n{artist: }\n{key: C}\n{tempo: 100}\n{time: 4/4}\n\n`;
+    elements.songInput.value = blankContent;
+    state.cleanSnapshot = blankContent;
     state.currentProjectId = null;
     ProjectsManager.setCurrentProjectId(null);
 
-    state.originalKey = example.key || 'C';
+    state.originalKey = 'C';
     state.semitones = 0;
     state.capo = 0;
     if (elements.capoSelect) elements.capoSelect.value = '0';
@@ -1258,7 +1231,7 @@
     render();
 
     if (!skipToast) {
-      showToast(`Ejemplo "${example.title}" cargado`);
+      showToast('Nueva canción en blanco lista para editar');
     }
   }
 
@@ -2076,6 +2049,67 @@
     });
   }
 
+  // Métricas compartidas para la generación de PDF A4 optimizado para lectura en celular
+  const PDF_METRICS = {
+    PAGE_W: 794,
+    PAGE_H: 1123,
+    SCALE: 2,
+    PAD_X: 18,
+    PAD_TOP: 22,
+    PAD_BOTTOM: 20,
+    STANZA_GAP: 14
+  };
+
+  /**
+   * Calcula las filas de píldoras de metadatos del encabezado para medir y renderizar sin desbordes
+   */
+  function layoutPdfHeaderPills(ctx, meta, effectiveKey, innerWidth, fontSans) {
+    const s = state.semitones;
+    const sign = s > 0 ? `+${s}` : `${s}`;
+    const pills = [
+      { text: `Tono: ${effectiveKey}`, primary: true },
+      state.capo > 0 ? { text: `Cejilla: Traste ${state.capo}`, primary: false } : null,
+      { text: s !== 0 ? `Transp: ${sign} st` : 'Tono Original', primary: false },
+      meta.tempo ? { text: `${meta.tempo} BPM`, primary: false } : null,
+      meta.timeSignature ? { text: `Compás ${meta.timeSignature}`, primary: false } : null
+    ].filter(Boolean);
+
+    const pillH = 32;
+    const pillGapX = 9;
+    const pillGapY = 7;
+    ctx.font = `700 16px ${fontSans}`;
+
+    const measured = pills.map(p => ({
+      ...p,
+      w: Math.min(innerWidth, ctx.measureText(p.text).width + 26)
+    }));
+
+    const rows = [];
+    let currentRow = [];
+    let rowW = 0;
+
+    measured.forEach(p => {
+      const addedW = currentRow.length > 0 ? pillGapX + p.w : p.w;
+      if (currentRow.length > 0 && rowW + addedW > innerWidth) {
+        rows.push({ items: currentRow, width: rowW });
+        currentRow = [p];
+        rowW = p.w;
+      } else {
+        currentRow.push(p);
+        rowW += addedW;
+      }
+    });
+    if (currentRow.length > 0) {
+      rows.push({ items: currentRow, width: rowW });
+    }
+
+    const totalHeight = rows.length > 0
+      ? rows.length * pillH + (rows.length - 1) * pillGapY
+      : 0;
+
+    return { rows, pillH, pillGapX, pillGapY, totalHeight };
+  }
+
   /**
    * Calcula el diseño exacto (posiciones y saltos de línea) de una estrofa para medir su altura
    * antes de decidir si entra completa en la hoja actual o pasa íntegra a la siguiente.
@@ -2084,19 +2118,20 @@
     const fontSans = "'Plus Jakarta Sans', 'Inter', 'Segoe UI', system-ui, sans-serif";
     const fontMono = "'JetBrains Mono', Consolas, 'Courier New', monospace";
 
-    const lyricSize = Math.round(15.5 * fontScale);
-    const chordSize = Math.round(13 * fontScale);
+    const lyricSize = Math.round(16 * fontScale);
+    const chordSize = Math.round(13.5 * fontScale);
     const secSize = Math.round(11 * fontScale);
 
-    const chordPadX = 6 * fontScale;
+    const chordPadX = Math.round(5.5 * fontScale);
     const chordBoxH = Math.round(18.5 * fontScale);
-    const lyricLineH = Math.round(21 * fontScale);
-    const pairRowH = chordBoxH + 3 + lyricLineH;
-    const emptyChordRowH = lyricLineH + 4;
+    const lyricLineH = Math.round(20.5 * fontScale);
+    const chordLyricGap = Math.round(2.5 * fontScale);
+    const pairRowH = chordBoxH + chordLyricGap + lyricLineH;
+    const emptyChordRowH = lyricLineH + Math.round(3.5 * fontScale);
 
-    const cardPadX = Math.round(18 * fontScale);
-    const cardPadTop = Math.round(14 * fontScale);
-    const cardPadBottom = Math.round(12 * fontScale);
+    const cardPadX = Math.round(10 * fontScale);
+    const cardPadTop = Math.round(9 * fontScale);
+    const cardPadBottom = Math.round(8 * fontScale);
     const usableWidth = maxInnerWidth - cardPadX * 2;
 
     const blocks = [];
@@ -2258,6 +2293,7 @@
             lyricSize,
             chordBoxH,
             chordPadX,
+            chordLyricGap,
             lyricLineH
           });
           cursorY += rowH + Math.round(5 * fontScale);
@@ -2346,8 +2382,9 @@
       }
 
       if (block.kind === 'lyric-row') {
+        const chordGap = block.chordLyricGap !== undefined ? block.chordLyricGap : 3;
         const lyricCenterY = block.hasChord
-          ? by + block.chordBoxH + 3 + block.lyricLineH / 2
+          ? by + block.chordBoxH + chordGap + block.lyricLineH / 2
           : by + block.lyricLineH / 2 + 1;
 
         block.units.forEach(u => {
@@ -2379,12 +2416,12 @@
    * Renderiza una página A4 completa en un Canvas de alta resolución (2x Retina)
    */
   function renderPdfPageCanvas(meta, effectiveKey, pageStanzaLayouts, pageIndex, totalPages, fontScale) {
-    const PAGE_W = 794;
-    const PAGE_H = 1123;
-    const SCALE = 2; // 1588 x 2246 px reales para nitidez tipográfica
-    const PAD_X = 52;
-    const PAD_TOP = 44;
-    const PAD_BOTTOM = 36;
+    const PAGE_W = PDF_METRICS.PAGE_W;
+    const PAGE_H = PDF_METRICS.PAGE_H;
+    const SCALE = PDF_METRICS.SCALE; // 1588 x 2246 px reales para nitidez tipográfica
+    const PAD_X = PDF_METRICS.PAD_X;
+    const PAD_TOP = PDF_METRICS.PAD_TOP;
+    const PAD_BOTTOM = PDF_METRICS.PAD_BOTTOM;
     const INNER_W = PAGE_W - PAD_X * 2;
 
     const canvas = document.createElement('canvas');
@@ -2406,114 +2443,103 @@
     if (pageIndex === 0) {
       // Título de la canción centrado en la parte superior
       const titleText = meta.title || 'Canción Sin Título';
-      ctx.font = `800 25px ${fontSans}`;
+      ctx.font = `800 36px ${fontSans}`;
       ctx.fillStyle = '#0f172a';
       ctx.textAlign = 'center';
-      ctx.fillText(titleText, centerX, PAD_TOP + 13, INNER_W);
+      ctx.fillText(titleText, centerX, PAD_TOP + 20, INNER_W);
 
-      let headerY = PAD_TOP + 33;
+      let headerY = PAD_TOP + 45;
 
       // Artista centrado debajo del título
       if (meta.artist) {
-        ctx.font = `600 14px ${fontSans}`;
+        ctx.font = `600 21px ${fontSans}`;
         ctx.fillStyle = '#475569';
-        ctx.fillText(meta.artist, centerX, headerY + 7, INNER_W);
-        headerY += 23;
+        ctx.fillText(meta.artist, centerX, headerY + 11, INNER_W);
+        headerY += 32;
       } else {
-        headerY += 4;
+        headerY += 5;
       }
 
-      // Píldoras de metadatos musicales centradas horizontalmente
+      // Píldoras de metadatos musicales centradas horizontalmente (con salto si son muchas)
       ctx.textAlign = 'left';
-      const s = state.semitones;
-      const sign = s > 0 ? `+${s}` : `${s}`;
-      const pills = [
-        { text: `Tono: ${effectiveKey}`, primary: true },
-        state.capo > 0 ? { text: `Cejilla: Traste ${state.capo}`, primary: false } : null,
-        { text: s !== 0 ? `Transp: ${sign} st` : 'Tono Original', primary: false },
-        meta.tempo ? { text: `${meta.tempo} BPM`, primary: false } : null,
-        meta.timeSignature ? { text: `Compás ${meta.timeSignature}`, primary: false } : null
-      ].filter(Boolean);
+      const pillLayout = layoutPdfHeaderPills(ctx, meta, effectiveKey, INNER_W, fontSans);
+      ctx.font = `700 16px ${fontSans}`;
 
-      const pillH = 22;
-      const pillGap = 7;
-      ctx.font = `700 11px ${fontSans}`;
-      const measuredPills = pills.map(p => ({
-        ...p,
-        w: ctx.measureText(p.text).width + 20
-      }));
-      const totalPillsW = measuredPills.reduce((sum, p) => sum + p.w, 0) + Math.max(0, measuredPills.length - 1) * pillGap;
-
-      let pillX = centerX - totalPillsW / 2;
-      if (pillX < PAD_X) pillX = PAD_X;
-
-      measuredPills.forEach(p => {
-        drawRoundedRectPath(ctx, pillX, headerY, p.w, pillH, 7);
-        if (p.primary) {
-          ctx.fillStyle = '#1e3a8a';
-          ctx.fill();
-          ctx.fillStyle = '#ffffff';
-        } else {
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.80)';
-          ctx.fill();
-          ctx.strokeStyle = 'rgba(100, 116, 139, 0.28)';
-          ctx.lineWidth = 1;
-          ctx.stroke();
-          ctx.fillStyle = '#334155';
-        }
-        ctx.fillText(p.text, pillX + 10, headerY + pillH / 2 + 0.5);
-        pillX += p.w + pillGap;
+      let rowY = headerY;
+      pillLayout.rows.forEach(row => {
+        let pillX = Math.max(PAD_X, centerX - row.width / 2);
+        row.items.forEach(p => {
+          drawRoundedRectPath(ctx, pillX, rowY, p.w, pillLayout.pillH, 9);
+          if (p.primary) {
+            ctx.fillStyle = '#1e3a8a';
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+          } else {
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.84)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(100, 116, 139, 0.30)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+            ctx.fillStyle = '#334155';
+          }
+          ctx.fillText(p.text, pillX + 13, rowY + pillLayout.pillH / 2 + 0.5, p.w - 26);
+          pillX += p.w + pillLayout.pillGapX;
+        });
+        rowY += pillLayout.pillH + pillLayout.pillGapY;
       });
 
-      headerY += pillH + 14;
+      headerY += pillLayout.totalHeight + 13;
 
       // Línea divisoria del encabezado
       ctx.beginPath();
       ctx.moveTo(PAD_X, headerY);
       ctx.lineTo(PAGE_W - PAD_X, headerY);
-      ctx.strokeStyle = 'rgba(30, 58, 138, 0.15)';
+      ctx.strokeStyle = 'rgba(30, 58, 138, 0.16)';
       ctx.lineWidth = 1.2;
       ctx.stroke();
 
-      contentStartY = headerY + 16;
+      contentStartY = headerY + 14;
     } else {
       // Encabezado compacto centrado para hojas 2..N
       const titleLabel = meta.title || 'Canción Sin Título';
       const subLabel = meta.artist ? `  •  ${meta.artist}` : '';
       const keyLabel = `Tono: ${effectiveKey}`;
 
-      ctx.font = `800 13.5px ${fontSans}`;
-      const tw = ctx.measureText(titleLabel).width;
-      ctx.font = `600 12.5px ${fontSans}`;
-      const sw = subLabel ? ctx.measureText(subLabel).width : 0;
-      ctx.font = `700 10.5px ${fontSans}`;
-      const kw = ctx.measureText(keyLabel).width + 18;
+      ctx.font = `700 15px ${fontSans}`;
+      const kw = ctx.measureText(keyLabel).width + 24;
       const gapToKey = 12;
+      const maxTextW = Math.max(120, INNER_W - kw - gapToKey);
 
-      const totalContW = tw + sw + gapToKey + kw;
-      let startX = centerX - totalContW / 2;
-      if (startX < PAD_X) startX = PAD_X;
+      ctx.font = `800 19px ${fontSans}`;
+      const tw = ctx.measureText(titleLabel).width;
+      ctx.font = `600 17px ${fontSans}`;
+      const sw = subLabel ? ctx.measureText(subLabel).width : 0;
+      const usedTextW = Math.min(maxTextW, tw + sw);
+
+      const totalContW = usedTextW + gapToKey + kw;
+      let startX = Math.max(PAD_X, centerX - totalContW / 2);
 
       ctx.textAlign = 'left';
-      ctx.font = `800 13.5px ${fontSans}`;
+      ctx.font = `800 19px ${fontSans}`;
       ctx.fillStyle = '#0f172a';
-      ctx.fillText(titleLabel, startX, PAD_TOP + 10);
+      const clampedTitleW = Math.min(tw, maxTextW);
+      ctx.fillText(titleLabel, startX, PAD_TOP + 14, clampedTitleW);
 
-      if (subLabel) {
-        ctx.font = `600 12.5px ${fontSans}`;
+      if (subLabel && maxTextW - clampedTitleW > 40) {
+        ctx.font = `600 17px ${fontSans}`;
         ctx.fillStyle = '#475569';
-        ctx.fillText(subLabel, startX + tw, PAD_TOP + 10);
+        ctx.fillText(subLabel, startX + clampedTitleW, PAD_TOP + 14, maxTextW - clampedTitleW);
       }
 
-      const kx = startX + tw + sw + gapToKey;
-      drawRoundedRectPath(ctx, kx, PAD_TOP - 1, kw, 21, 6);
+      const kx = startX + usedTextW + gapToKey;
+      drawRoundedRectPath(ctx, kx, PAD_TOP, kw, 28, 8);
       ctx.fillStyle = '#1e3a8a';
       ctx.fill();
-      ctx.font = `700 10.5px ${fontSans}`;
+      ctx.font = `700 15px ${fontSans}`;
       ctx.fillStyle = '#ffffff';
-      ctx.fillText(keyLabel, kx + 9, PAD_TOP + 10);
+      ctx.fillText(keyLabel, kx + 12, PAD_TOP + 14.5);
 
-      const lineY = PAD_TOP + 28;
+      const lineY = PAD_TOP + 36;
       ctx.beginPath();
       ctx.moveTo(PAD_X, lineY);
       ctx.lineTo(PAGE_W - PAD_X, lineY);
@@ -2521,15 +2547,15 @@
       ctx.lineWidth = 1;
       ctx.stroke();
 
-      contentStartY = lineY + 15;
+      contentStartY = lineY + 14;
     }
 
     // 3. Dibujar las estrofas completas asignadas a esta página
     let yCursor = contentStartY;
-    const STANZA_GAP = 13;
+    const STANZA_GAP = PDF_METRICS.STANZA_GAP;
 
     if (pageStanzaLayouts.length === 0) {
-      ctx.font = `italic 500 14px ${fontSans}`;
+      ctx.font = `italic 500 18px ${fontSans}`;
       ctx.fillStyle = '#64748b';
       ctx.fillText('(Sin letra ni acordes)', PAD_X + 8, yCursor + 20);
     } else {
@@ -2540,21 +2566,21 @@
     }
 
     // 4. Pie de página
-    const footerLineY = PAGE_H - PAD_BOTTOM - 16;
+    const footerLineY = PAGE_H - PAD_BOTTOM - 20;
     ctx.beginPath();
     ctx.moveTo(PAD_X, footerLineY);
     ctx.lineTo(PAGE_W - PAD_X, footerLineY);
-    ctx.strokeStyle = 'rgba(100, 116, 139, 0.20)';
+    ctx.strokeStyle = 'rgba(100, 116, 139, 0.22)';
     ctx.lineWidth = 1;
     ctx.stroke();
 
     const footerLeft = `${meta.title || 'Canción'}${meta.artist ? ' — ' + meta.artist : ''}`;
     const footerRight = `Página ${pageIndex + 1} de ${totalPages}`;
-    ctx.font = `600 10.5px ${fontSans}`;
+    ctx.font = `600 14.5px ${fontSans}`;
     ctx.fillStyle = '#64748b';
-    ctx.fillText(footerLeft, PAD_X, footerLineY + 13);
     const rw = ctx.measureText(footerRight).width;
-    ctx.fillText(footerRight, PAGE_W - PAD_X - rw, footerLineY + 13);
+    ctx.fillText(footerLeft, PAD_X, footerLineY + 15, Math.max(120, INNER_W - rw - 16));
+    ctx.fillText(footerRight, PAGE_W - PAD_X - rw, footerLineY + 15);
 
     return canvas;
   }
@@ -2648,50 +2674,95 @@
         targetNotation: state.notation
       };
 
-      // Escala tipográfica proporcional al zoom elegido por el usuario (acotada para buena lectura en A4)
+      // Escala tipográfica grande y clara pensada para lectura a pantalla completa en celular (~29-32px en A4 ≈ 14-16px reales en móvil)
       const userFontPx = state.fontSize || 17;
-      const fontScale = Math.max(0.86, Math.min(1.18, userFontPx / 16.5));
+      const preferredScale = Math.max(1.78, Math.min(2.05, (userFontPx / 17) * 1.88));
 
-      // Medir todas las estrofas de forma exacta
+      // Medir encabezado y espacio útil exacto en Página 1 y Páginas 2..N
       const measureCanvas = document.createElement('canvas');
       const measureCtx = measureCanvas.getContext('2d');
-      const INNER_W = 794 - 52 * 2;
-      const STANZA_GAP = 13;
+      const fontSans = "'Plus Jakarta Sans', 'Inter', 'Segoe UI', system-ui, sans-serif";
+      const INNER_W = PDF_METRICS.PAGE_W - PDF_METRICS.PAD_X * 2;
+      const STANZA_GAP = PDF_METRICS.STANZA_GAP;
+      const displayKey = state.currentKey || state.originalKey || 'C';
 
-      const stanzaLayouts = stanzas.map(st =>
-        layoutPdfStanza(measureCtx, st, options, INNER_W, fontScale)
-      );
-
-      // Alturas útiles disponibles para estrofas en Página 1 y en Páginas 2..N
-      const firstPageHeaderEnd = 44 + 32 + (meta.artist ? 22 : 4) + 22 + 13 + 16;
-      const contPageHeaderEnd = 44 + 28 + 15;
-      const footerTop = 1123 - 36 - 16 - 12;
+      const pillLayout = layoutPdfHeaderPills(measureCtx, meta, displayKey, INNER_W, fontSans);
+      const firstPageHeaderEnd = PDF_METRICS.PAD_TOP + 45 + (meta.artist ? 32 : 5) + pillLayout.totalHeight + 13 + 14;
+      const contPageHeaderEnd = PDF_METRICS.PAD_TOP + 36 + 14;
+      const footerTop = PDF_METRICS.PAGE_H - PDF_METRICS.PAD_BOTTOM - 20 - 12;
 
       const availFirstPage = footerTop - firstPageHeaderEnd;
       const availNextPage = footerTop - contPageHeaderEnd;
 
-      // Paginar garantizando que ninguna estrofa se parta entre páginas y sin hojas en blanco
-      const pagesLayouts = [[]];
-      let currentPageIdx = 0;
-      let usedHeight = 0;
-
-      stanzaLayouts.forEach(layout => {
-        const maxAvail = currentPageIdx === 0 ? availFirstPage : availNextPage;
-        const needed = (pagesLayouts[currentPageIdx].length > 0 ? STANZA_GAP : 0) + layout.height;
-
-        if (pagesLayouts[currentPageIdx].length > 0 && usedHeight + needed > maxAvail) {
-          // No cabe completa en el espacio restante -> pasa íntegra a una nueva hoja
-          pagesLayouts.push([layout]);
-          currentPageIdx++;
-          usedHeight = layout.height;
-        } else {
-          pagesLayouts[currentPageIdx].push(layout);
-          usedHeight += needed;
+      // Divide una estrofa únicamente si por sí sola supera la altura útil de una página completa
+      const splitOversizedStanza = (stanza, scale, maxPageH) => {
+        const fullLayout = layoutPdfStanza(measureCtx, stanza, options, INNER_W, scale);
+        if (fullLayout.height <= maxPageH || stanza.items.length <= 1) {
+          return [fullLayout];
         }
-      });
+        const chunks = [];
+        let currentItems = [];
+        for (const item of stanza.items) {
+          const candidate = [...currentItems, item];
+          const candLayout = layoutPdfStanza(measureCtx, { items: candidate, hasContentLines: true }, options, INNER_W, scale);
+          if (currentItems.length > 0 && candLayout.height > maxPageH) {
+            chunks.push(layoutPdfStanza(measureCtx, { items: currentItems, hasContentLines: true }, options, INNER_W, scale));
+            currentItems = [item];
+          } else {
+            currentItems = candidate;
+          }
+        }
+        if (currentItems.length > 0) {
+          chunks.push(layoutPdfStanza(measureCtx, { items: currentItems, hasContentLines: true }, options, INNER_W, scale));
+        }
+        return chunks;
+      };
 
-      const nonEmptyPages = pagesLayouts.filter(page => page.length > 0);
-      const finalPagesLayouts = nonEmptyPages.length > 0 ? nonEmptyPages : [[]];
+      // Función auxiliar para paginar todas las estrofas con una escala dada sin encoger ni cortar texto
+      const paginateWithScale = (scale) => {
+        const layouts = [];
+        stanzas.forEach(st => {
+          const parts = splitOversizedStanza(st, scale, availFirstPage);
+          parts.forEach(p => layouts.push(p));
+        });
+
+        const pages = [[]];
+        let pIdx = 0;
+        let usedH = 0;
+
+        layouts.forEach(layout => {
+          const maxAvail = pIdx === 0 ? availFirstPage : availNextPage;
+          const needed = (pages[pIdx].length > 0 ? STANZA_GAP : 0) + layout.height;
+
+          if (pages[pIdx].length > 0 && usedH + needed > maxAvail) {
+            pages.push([layout]);
+            pIdx++;
+            usedH = layout.height;
+          } else {
+            pages[pIdx].push(layout);
+            usedH += needed;
+          }
+        });
+
+        const nonEmpty = pages.filter(p => p.length > 0);
+        return nonEmpty.length > 0 ? nonEmpty : [[]];
+      };
+
+      // Mantener siempre fuente grande para celular; si una canción corta casi cabe en 1 hoja, ajustar solo suavemente
+      let fontScale = preferredScale;
+      let finalPagesLayouts = paginateWithScale(fontScale);
+
+      if (finalPagesLayouts.length > 1) {
+        const candidateScales = [1.80, 1.72, 1.65].filter(sc => sc < fontScale);
+        for (const sc of candidateScales) {
+          const attempt = paginateWithScale(sc);
+          if (attempt.length === 1) {
+            fontScale = sc;
+            finalPagesLayouts = attempt;
+            break;
+          }
+        }
+      }
 
       const pdf = await createJsPdfInstance();
       const totalPages = finalPagesLayouts.length;
