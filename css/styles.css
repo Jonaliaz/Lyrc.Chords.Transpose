@@ -714,6 +714,12 @@ body.is-resizing * {
   gap: 0.3rem;
 }
 
+/* Barra de Identificación de Cantante en el Editor */
+.singer-bar {
+  background: rgba(8, 11, 24, 0.45);
+  border-bottom: 1px solid var(--border-color);
+}
+
 /* Paleta Rápida de Acordes */
 .chord-palette {
   padding: 0.35rem 0.85rem;
@@ -1031,6 +1037,46 @@ body.is-resizing .workspace-resizer {
   background: rgba(56, 189, 248, 0.15);
   color: #ffffff;
   border-color: rgba(56, 189, 248, 0.4);
+}
+
+.meta-chip.singer-chip {
+  background: rgba(12, 24, 46, 0.76);
+  color: #94a3b8;
+  border-color: rgba(148, 163, 184, 0.24);
+  text-transform: none;
+  font-size: 0.66rem;
+  font-weight: 600;
+}
+
+/* Badge interactivo discreto de quién canta en la hoja de canción */
+.sheet-singer-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 0.12rem 0.45rem;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(12, 24, 46, 0.76);
+  color: #94a3b8;
+}
+
+.sheet-singer-badge.has-singer:hover {
+  background: rgba(15, 36, 70, 0.85);
+  border-color: rgba(148, 163, 184, 0.42);
+  color: #cbd5e1;
+}
+
+.sheet-singer-badge.is-empty {
+  background: transparent;
+  border: 1px dashed rgba(148, 163, 184, 0.32);
+  color: var(--text-sheet-muted);
+  font-weight: 500;
+}
+
+.sheet-singer-badge.is-empty:hover {
+  background: rgba(12, 24, 46, 0.5);
+  border-color: rgba(148, 163, 184, 0.5);
+  color: #cbd5e1;
 }
 
 /* Bloque contenedor de cada Estrofa completa */
@@ -1895,6 +1941,17 @@ body {
   }
 
   .sheet-artist {
+    color: #475569 !important;
+  }
+
+  .sheet-singer-badge.is-empty,
+  .sheet-singer-inline-edit {
+    display: none !important;
+  }
+
+  .sheet-singer-badge.has-singer {
+    background: rgba(241, 245, 249, 0.9) !important;
+    border: 1px solid rgba(100, 116, 139, 0.28) !important;
     color: #475569 !important;
   }
 
@@ -2818,6 +2875,11 @@ body.light-theme .panel-title {
   color: var(--text-primary);
 }
 
+body.light-theme .singer-bar {
+  background: var(--bg-secondary);
+  border-bottom-color: var(--border-color);
+}
+
 body.light-theme .chord-palette {
   background: var(--bg-secondary);
   border-bottom-color: var(--border-color);
@@ -2939,6 +3001,35 @@ body.light-theme .meta-chip.key-chip {
   background: #1e293b;
   color: #ffffff;
   border-color: #1e293b;
+}
+
+body.light-theme .meta-chip.singer-chip {
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  border-color: var(--border-color);
+}
+
+body.light-theme .sheet-singer-badge.has-singer {
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  border-color: var(--border-color);
+}
+
+body.light-theme .sheet-singer-badge.has-singer:hover {
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+}
+
+body.light-theme .sheet-singer-badge.is-empty {
+  background: transparent;
+  color: var(--text-sheet-muted);
+  border-color: rgba(71, 85, 105, 0.3);
+}
+
+body.light-theme .sheet-singer-badge.is-empty:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  border-color: var(--border-color);
 }
 
 body.light-theme .song-section-title {

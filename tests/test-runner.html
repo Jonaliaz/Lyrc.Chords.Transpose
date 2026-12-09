@@ -196,20 +196,23 @@
       localStorage.clear();
       assert("ProjectsManager inicializa lista vacía", ProjectsManager.getAll().length, 0);
 
-      // Guardar nuevo proyecto
+      // Guardar nuevo proyecto con cantante
       const p1 = ProjectsManager.save({
         title: "Canción Test 1",
         artist: "Artista Test",
+        singer: "María López",
         key: "G",
         capo: 2,
         semitones: 0,
-        content: "{title: Canción Test 1}\n[G]Hola [C]Mundo"
+        content: "{title: Canción Test 1}\n{singer: María López}\n[G]Hola [C]Mundo"
       });
 
       assert("Proyecto guardado tiene ID", typeof p1.id, "string");
       assert("Proyecto guardado tiene título correcto", p1.title, "Canción Test 1");
+      assert("Proyecto guardado conserva quién cantará", p1.singer, "María López");
       assert("getAll devuelve 1 proyecto", ProjectsManager.getAll().length, 1);
       assert("getById encuentra el proyecto", ProjectsManager.getById(p1.id).title, "Canción Test 1");
+      assert("parseSong reconoce {singer: ...} como directiva y no como letra", ChordTransposer.parseSong(p1.content)[1].type, "directive");
 
       // Actualizar proyecto
       const p1Updated = ProjectsManager.save({
@@ -225,6 +228,7 @@
       const copy = ProjectsManager.duplicate(p1.id);
       assert("Proyecto duplicado existe", copy !== null, true);
       assert("Proyecto duplicado tiene título con (Copia)", copy.title, "Canción Test 1 Modificada (Copia)");
+      assert("Proyecto duplicado conserva cantante", copy.singer, "María López");
       assert("Total de proyectos ahora es 2", ProjectsManager.getAll().length, 2);
 
       // Eliminar proyecto
@@ -233,16 +237,18 @@
       assert("Total de proyectos tras eliminar es 1", ProjectsManager.getAll().length, 1);
       assert("Proyecto eliminado ya no se encuentra", ProjectsManager.getById(p1.id), null);
 
-      // Importar JSON
+      // Importar JSON con directiva {singer: ...}
       const backupJson = JSON.stringify({
         projects: [
-          { title: "Importada 1", artist: "Banda", key: "A", content: "[A]Letra" },
-          { title: "Importada 2", artist: "Solista", key: "D", content: "[D]Letra" }
+          { title: "Importada 1", artist: "Banda", singer: "Juan Pérez", key: "A", content: "{singer: Juan Pérez}\n[A]Letra" },
+          { title: "Importada 2", artist: "Solista", key: "D", content: "{cantante: Ana Gómez}\n[D]Letra" }
         ]
       });
       const importRes = ProjectsManager.importFromJson(backupJson);
       assert("Importación reporta 2 proyectos importados", importRes.imported, 2);
       assert("Total de proyectos tras importar es 3", ProjectsManager.getAll().length, 3);
+      assert("Importación detecta cantante desde directiva {cantante: ...}", ProjectsManager.getAll()[0].singer, "Ana Gómez");
+      assert("Importación conserva propiedad singer explícita", ProjectsManager.getAll()[1].singer, "Juan Pérez");
     }
 
     // 15. Pruebas Unitarias de TempoCompanion (Acompañamiento y Metrónomo)

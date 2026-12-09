@@ -51,6 +51,12 @@ const ProjectsManager = (function () {
         } else {
           p.id = String(p.id);
         }
+        if (p.singer === undefined) {
+          const singerMatch = typeof p.content === 'string'
+            ? p.content.match(/^\{\s*(?:singer|cantante|voz):\s*(.*?)\s*\}$/im)
+            : null;
+          p.singer = singerMatch ? singerMatch[1] : '';
+        }
       });
 
       if (modified) {
@@ -119,6 +125,7 @@ const ProjectsManager = (function () {
         id: newId,
         title: projectData.title || 'Mi Canción',
         artist: projectData.artist || '',
+        singer: projectData.singer || '',
         key: projectData.key || 'C',
         capo: projectData.capo || 0,
         semitones: projectData.semitones || 0,

@@ -21,6 +21,8 @@
 
     // Editor
     songInput: document.getElementById('songInput'),
+    singerInput: document.getElementById('singerInput'),
+    btnClearSinger: document.getElementById('btnClearSinger'),
     btnFormatTwoLines: document.getElementById('btnFormatTwoLines'),
     btnOpenInsertModal: document.getElementById('btnOpenInsertModal'),
     quickChordContainer: document.getElementById('quickChordContainer'),
@@ -37,6 +39,11 @@
     sheetKeyBadge: document.getElementById('sheetKeyBadge'),
     sheetCapoBadge: document.getElementById('sheetCapoBadge'),
     sheetTransposeBadge: document.getElementById('sheetTransposeBadge'),
+    sheetSingerBadge: document.getElementById('sheetSingerBadge'),
+    sheetSingerText: document.getElementById('sheetSingerText'),
+    sheetSingerInlineEdit: document.getElementById('sheetSingerInlineEdit'),
+    sheetSingerInlineInput: document.getElementById('sheetSingerInlineInput'),
+    btnSheetSingerConfirm: document.getElementById('btnSheetSingerConfirm'),
 
     // Visor Controles
     btnViewerTransposeDown: document.getElementById('btnViewerTransposeDown'),
@@ -118,6 +125,7 @@
     btnCancelSaveModal: document.getElementById('btnCancelSaveModal'),
     saveProjTitle: document.getElementById('saveProjTitle'),
     saveProjArtist: document.getElementById('saveProjArtist'),
+    saveProjSinger: document.getElementById('saveProjSinger'),
     saveProjKey: document.getElementById('saveProjKey'),
     saveProjCapo: document.getElementById('saveProjCapo'),
 
@@ -405,7 +413,8 @@
       projects.forEach(p => {
         const opt = document.createElement('option');
         opt.value = `project:${p.id}`;
-        opt.textContent = p.artist ? `${p.title} - ${p.artist}` : p.title;
+        const baseLabel = p.artist ? `${p.title} - ${p.artist}` : p.title;
+        opt.textContent = p.singer ? `${baseLabel} (Canta: ${p.singer})` : baseLabel;
         if (state.currentProjectId === p.id) {
           opt.selected = true;
         }
@@ -440,6 +449,79 @@
       updateProjectStatusUI();
       render();
     });
+
+    // Entrada de nombre de cantante en el editor
+    if (elements.singerInput) {
+      elements.singerInput.addEventListener('input', () => {
+        applySingerChange(elements.singerInput.value);
+      });
+    }
+
+    if (elements.btnClearSinger) {
+      elements.btnClearSinger.addEventListener('click', () => {
+        if (elements.singerInput) {
+          elements.singerInput.value = '';
+          elements.singerInput.focus();
+        }
+        applySingerChange('');
+      });
+    }
+
+    // Edición rápida en línea del cantante desde el encabezado de la partitura
+    if (elements.sheetSingerBadge && elements.sheetSingerInlineEdit && elements.sheetSingerInlineInput) {
+      let cancelingInlineSinger = false;
+
+      const closeInlineSingerUI = () => {
+        elements.sheetSingerInlineEdit.style.display = 'none';
+        elements.sheetSingerBadge.style.display = '';
+      };
+
+      const commitInlineSinger = () => {
+        if (cancelingInlineSinger) {
+          cancelingInlineSinger = false;
+          return;
+        }
+        if (elements.sheetSingerInlineEdit.style.display === 'none') return;
+        const val = elements.sheetSingerInlineInput.value.trim();
+        closeInlineSingerUI();
+        applySingerChange(val);
+      };
+
+      elements.sheetSingerBadge.addEventListener('click', () => {
+        const meta = extractMetadata(elements.songInput.value);
+        elements.sheetSingerInlineInput.value = meta.singer || '';
+        elements.sheetSingerBadge.style.display = 'none';
+        elements.sheetSingerInlineEdit.style.display = 'inline-flex';
+        elements.sheetSingerInlineInput.focus();
+        elements.sheetSingerInlineInput.select();
+      });
+
+      if (elements.btnSheetSingerConfirm) {
+        elements.btnSheetSingerConfirm.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+        });
+        elements.btnSheetSingerConfirm.addEventListener('click', () => {
+          commitInlineSinger();
+        });
+      }
+
+      elements.sheetSingerInlineInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          commitInlineSinger();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          cancelingInlineSinger = true;
+          closeInlineSingerUI();
+          setTimeout(() => { cancelingInlineSinger = false; }, 0);
+        }
+      });
+
+      elements.sheetSingerInlineInput.addEventListener('blur', () => {
+        commitInlineSinger();
+      });
+    }
 
     // Detección y corrección automática al pegar letras con acordes en la línea superior
     elements.songInput.addEventListener('paste', (e) => {
@@ -771,6 +853,7 @@
               const newProj = ProjectsManager.save({
                 title: meta.title !== 'Canción Sin Título' ? meta.title : nameWithoutExt,
                 artist: meta.artist || '',
+                singer: meta.singer || '',
                 key: meta.key || 'C',
                 capo: 0,
                 semitones: 0,
@@ -919,6 +1002,7 @@
         id: state.currentProjectId,
         title: meta.title !== 'Canción Sin Título' ? meta.title : (existing ? existing.title : 'Mi Canción'),
         artist: meta.artist || (existing ? existing.artist : ''),
+        singer: meta.singer || '',
         key: state.originalKey,
         capo: state.capo,
         semitones: state.semitones,
@@ -948,6 +1032,7 @@
 
     let defaultTitle = meta.title || '';
     let defaultArtist = meta.artist || '';
+    let defaultSinger = meta.singer || '';
     let defaultKey = state.originalKey || meta.key || 'C';
     let defaultCapo = state.capo || 0;
 
@@ -956,6 +1041,7 @@
       if (proj) {
         defaultTitle = `${proj.title} (Copia)`;
         defaultArtist = proj.artist;
+        defaultSinger = meta.singer || proj.singer || '';
         defaultKey = proj.key;
         defaultCapo = proj.capo;
       }
@@ -963,6 +1049,7 @@
 
     elements.saveProjTitle.value = defaultTitle !== 'Canción Sin Título' ? defaultTitle : '';
     elements.saveProjArtist.value = defaultArtist;
+    if (elements.saveProjSinger) elements.saveProjSinger.value = defaultSinger;
     elements.saveProjKey.value = defaultKey;
     elements.saveProjCapo.value = defaultCapo.toString();
 
@@ -985,12 +1072,13 @@
   function confirmSaveProjectFromModal() {
     const title = elements.saveProjTitle.value.trim() || 'Mi Canción';
     const artist = elements.saveProjArtist.value.trim();
+    const singer = elements.saveProjSinger ? elements.saveProjSinger.value.trim() : '';
     const key = elements.saveProjKey.value;
     const capo = parseInt(elements.saveProjCapo.value, 10) || 0;
 
     let content = elements.songInput.value;
 
-    // Sincronizar directivas {title: ...}, {artist: ...}, {key: ...} en el texto
+    // Sincronizar directivas {title: ...}, {artist: ...}, {singer: ...}, {key: ...} en el texto
     if (/^\{title:\s*.*?\}/m.test(content)) {
       content = content.replace(/^\{title:\s*.*?\}/m, `{title: ${title}}`);
     } else {
@@ -1002,6 +1090,8 @@
     } else if (artist) {
       content = content.replace(/(\{title:\s*.*?\})/, `$1\n{artist: ${artist}}`);
     }
+
+    content = syncSingerDirectiveInText(content, singer);
 
     if (/^\{key:\s*.*?\}/m.test(content)) {
       content = content.replace(/^\{key:\s*.*?\}/m, `{key: ${key}}`);
@@ -1021,6 +1111,7 @@
       id: projIdToUse,
       title,
       artist,
+      singer,
       key,
       capo,
       semitones: state.semitones,
@@ -1076,8 +1167,10 @@
     const cleanFilter = filterText.toLowerCase().trim();
     const filtered = list.filter(p => {
       if (!cleanFilter) return true;
+      const projSinger = p.singer || extractMetadata(p.content || '').singer || '';
       return (p.title && p.title.toLowerCase().includes(cleanFilter)) ||
              (p.artist && p.artist.toLowerCase().includes(cleanFilter)) ||
+             (projSinger && projSinger.toLowerCase().includes(cleanFilter)) ||
              (p.key && p.key.toLowerCase().includes(cleanFilter));
     });
 
@@ -1105,6 +1198,7 @@
 
       const dateStr = p.updatedAt ? new Date(p.updatedAt).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
       const snippet = (p.content || '').replace(/\{.*?\}/g, '').replace(/\[(.*?)\]/g, '$1 ').trim().substring(0, 95);
+      const projSinger = p.singer || extractMetadata(p.content || '').singer || '';
 
       card.innerHTML = `
         <div>
@@ -1116,6 +1210,7 @@
             <div class="project-card-meta">
               <span class="meta-chip key-chip" style="font-size:0.75rem;">${p.key || 'C'}</span>
               ${p.capo > 0 ? `<span class="meta-chip" style="font-size:0.72rem;">Capo ${p.capo}</span>` : ''}
+              ${projSinger ? `<span class="meta-chip singer-chip" style="font-size:0.72rem;" title="Cantante asignado">Canta: ${escapeHtml(projSinger)}</span>` : ''}
             </div>
           </div>
           ${snippet ? `<div class="project-card-preview" style="margin-top:0.5rem;">${escapeHtml(snippet)}...</div>` : ''}
@@ -1192,8 +1287,13 @@
     state.currentProjectId = p.id;
     ProjectsManager.setCurrentProjectId(p.id);
 
-    elements.songInput.value = p.content || '';
-    state.cleanSnapshot = p.content || '';
+    let loadedContent = p.content || '';
+    if (p.singer && !extractMetadata(loadedContent).singer) {
+      loadedContent = syncSingerDirectiveInText(loadedContent, p.singer);
+    }
+
+    elements.songInput.value = loadedContent;
+    state.cleanSnapshot = loadedContent;
     state.originalKey = p.key || 'C';
     state.semitones = p.semitones || 0;
     state.capo = p.capo || 0;
@@ -1684,6 +1784,7 @@
   function extractMetadata(text) {
     let title = 'Canción Sin Título';
     let artist = '';
+    let singer = '';
     let key = '';
     let tempo = null;
     let timeSignature = '';
@@ -1695,6 +1796,9 @@
 
       const artistMatch = line.match(/^\{\s*artist:\s*(.*?)\s*\}$/i);
       if (artistMatch) artist = artistMatch[1];
+
+      const singerMatch = line.match(/^\{\s*(?:singer|cantante|voz):\s*(.*?)\s*\}$/i);
+      if (singerMatch) singer = singerMatch[1];
 
       const keyMatch = line.match(/^\{\s*key:\s*(.*?)\s*\}$/i);
       if (keyMatch) key = keyMatch[1];
@@ -1713,7 +1817,74 @@
       }
     }
 
-    return { title, artist, key, tempo, timeSignature };
+    return { title, artist, singer, key, tempo, timeSignature };
+  }
+
+  /**
+   * Inserta, actualiza o elimina la directiva {singer: ...} en el texto ChordPro
+   */
+  function syncSingerDirectiveInText(content, singerValue) {
+    const cleanSinger = (singerValue || '').trim();
+    const directiveRegex = /^\{\s*(?:singer|cantante|voz):\s*.*?\}$/im;
+
+    if (directiveRegex.test(content)) {
+      if (cleanSinger) {
+        return content.replace(directiveRegex, `{singer: ${cleanSinger}}`);
+      }
+      return content.replace(/^\{\s*(?:singer|cantante|voz):\s*.*?\}(?:\r?\n)?/im, '');
+    }
+
+    if (!cleanSinger) return content;
+
+    if (/^\{\s*artist:\s*.*?\}$/im.test(content)) {
+      return content.replace(/^(\{\s*artist:\s*.*?\})$/im, `$1\n{singer: ${cleanSinger}}`);
+    }
+    if (/^\{\s*title:\s*.*?\}$/im.test(content)) {
+      return content.replace(/^(\{\s*title:\s*.*?\})$/im, `$1\n{singer: ${cleanSinger}}`);
+    }
+    return `{singer: ${cleanSinger}}\n` + content;
+  }
+
+  /**
+   * Aplica un cambio de nombre de cantante desde los controles de interfaz sincronizando con el editor
+   */
+  function applySingerChange(newSinger) {
+    const updatedContent = syncSingerDirectiveInText(elements.songInput.value, newSinger);
+    if (updatedContent !== elements.songInput.value) {
+      elements.songInput.value = updatedContent;
+      localStorage.setItem('lyrchords_current_song', updatedContent);
+      updateSongStats();
+      updateProjectStatusUI();
+    }
+    updateSingerUI((newSinger || '').trim());
+  }
+
+  /**
+   * Actualiza los elementos visuales que muestran quién cantará la canción
+   */
+  function updateSingerUI(singer) {
+    const clean = (singer || '').trim();
+
+    if (elements.singerInput && document.activeElement !== elements.singerInput) {
+      elements.singerInput.value = clean;
+    }
+
+    if (elements.btnClearSinger) {
+      const hasInputVal = elements.singerInput ? elements.singerInput.value.length > 0 : clean.length > 0;
+      elements.btnClearSinger.style.display = hasInputVal ? 'inline-flex' : 'none';
+    }
+
+    if (elements.sheetSingerBadge && elements.sheetSingerText) {
+      if (clean) {
+        elements.sheetSingerText.textContent = `Canta: ${clean}`;
+        elements.sheetSingerBadge.classList.remove('is-empty');
+        elements.sheetSingerBadge.classList.add('has-singer');
+      } else {
+        elements.sheetSingerText.textContent = '+ ¿Quién canta?';
+        elements.sheetSingerBadge.classList.add('is-empty');
+        elements.sheetSingerBadge.classList.remove('has-singer');
+      }
+    }
   }
 
   /**
@@ -1736,6 +1907,7 @@
     elements.sheetSongTitle.textContent = meta.title;
     elements.sheetSongArtist.textContent = meta.artist;
     elements.sheetSongArtist.style.display = meta.artist ? 'block' : 'none';
+    updateSingerUI(meta.singer);
 
     if (meta.key && meta.key !== state.originalKey) {
       state.originalKey = meta.key;
@@ -2246,20 +2418,32 @@
     const pills = [
       { text: `Tono: ${effectiveKey}`, primary: true },
       state.capo > 0 ? { text: `Cejilla: Traste ${state.capo}`, primary: false } : null,
-      { text: s !== 0 ? `Transp: ${sign} st` : 'Tono Original', primary: false },
+      s !== 0 ? { text: `Transp: ${sign} st`, primary: false } : null,
       meta.tempo ? { text: `${meta.tempo} BPM`, primary: false } : null,
-      meta.timeSignature ? { text: `Compás ${meta.timeSignature}`, primary: false } : null
+      meta.timeSignature ? { text: `Compás ${meta.timeSignature}`, primary: false } : null,
+      meta.singer ? { text: `Canta: ${meta.singer}`, primary: false, subtle: true } : null
     ].filter(Boolean);
 
-    const pillH = 32;
+    const defaultPillH = 32;
+    const subtlePillH = 26;
     const pillGapX = 9;
     const pillGapY = 7;
-    ctx.font = `700 16px ${fontSans}`;
 
-    const measured = pills.map(p => ({
-      ...p,
-      w: Math.min(innerWidth, ctx.measureText(p.text).width + 26)
-    }));
+    const measured = pills.map(p => {
+      const fontSize = p.subtle ? 13.5 : 16;
+      const fontWeight = p.subtle ? 600 : 700;
+      const padX = p.subtle ? 10 : 13;
+      const h = p.subtle ? subtlePillH : defaultPillH;
+      ctx.font = `${fontWeight} ${fontSize}px ${fontSans}`;
+      return {
+        ...p,
+        fontSize,
+        fontWeight,
+        padX,
+        h,
+        w: Math.min(innerWidth, ctx.measureText(p.text).width + padX * 2)
+      };
+    });
 
     const rows = [];
     let currentRow = [];
@@ -2268,7 +2452,7 @@
     measured.forEach(p => {
       const addedW = currentRow.length > 0 ? pillGapX + p.w : p.w;
       if (currentRow.length > 0 && rowW + addedW > innerWidth) {
-        rows.push({ items: currentRow, width: rowW });
+        rows.push({ items: currentRow, width: rowW, height: Math.max(...currentRow.map(it => it.h)) });
         currentRow = [p];
         rowW = p.w;
       } else {
@@ -2277,14 +2461,14 @@
       }
     });
     if (currentRow.length > 0) {
-      rows.push({ items: currentRow, width: rowW });
+      rows.push({ items: currentRow, width: rowW, height: Math.max(...currentRow.map(it => it.h)) });
     }
 
     const totalHeight = rows.length > 0
-      ? rows.length * pillH + (rows.length - 1) * pillGapY
+      ? rows.reduce((sum, r) => sum + r.height, 0) + (rows.length - 1) * pillGapY
       : 0;
 
-    return { rows, pillH, pillGapX, pillGapY, totalHeight };
+    return { rows, pillGapX, pillGapY, totalHeight };
   }
 
   /**
@@ -2590,6 +2774,17 @@
   }
 
   /**
+   * Calcula la coordenada Y exacta donde comienza el área de estrofas en la Página 1 del PDF
+   */
+  function getPdfFirstPageContentStartY(ctx, meta, effectiveKey, innerWidth, fontSans) {
+    let headerY = PDF_METRICS.PAD_TOP + 45;
+    headerY += meta.artist ? 32 : 5;
+    const pillLayout = layoutPdfHeaderPills(ctx, meta, effectiveKey, innerWidth, fontSans);
+    headerY += pillLayout.totalHeight + 13;
+    return headerY + 14;
+  }
+
+  /**
    * Renderiza una página A4 completa en un Canvas de alta resolución (2x Retina)
    */
   function renderPdfPageCanvas(meta, effectiveKey, pageStanzaLayouts, pageIndex, totalPages, fontScale) {
@@ -2637,16 +2832,17 @@
         headerY += 5;
       }
 
-      // Píldoras de metadatos musicales centradas horizontalmente (con salto si son muchas)
+      // Píldoras de metadatos musicales centradas horizontalmente (incluyendo quien canta en diseño discreto)
       ctx.textAlign = 'left';
       const pillLayout = layoutPdfHeaderPills(ctx, meta, effectiveKey, INNER_W, fontSans);
-      ctx.font = `700 16px ${fontSans}`;
 
       let rowY = headerY;
       pillLayout.rows.forEach(row => {
         let pillX = Math.max(PAD_X, centerX - row.width / 2);
         row.items.forEach(p => {
-          drawRoundedRectPath(ctx, pillX, rowY, p.w, pillLayout.pillH, 9);
+          const py = rowY + (row.height - p.h) / 2;
+          const radius = p.subtle ? 7 : 9;
+          drawRoundedRectPath(ctx, pillX, py, p.w, p.h, radius);
           if (p.primary) {
             ctx.fillStyle = 'rgba(13, 148, 136, 0.85)';
             ctx.fill();
@@ -2657,15 +2853,16 @@
           } else {
             ctx.fillStyle = 'rgba(12, 24, 46, 0.76)';
             ctx.fill();
-            ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+            ctx.strokeStyle = p.subtle ? 'rgba(148, 163, 184, 0.22)' : 'rgba(148, 163, 184, 0.28)';
             ctx.lineWidth = 1;
             ctx.stroke();
-            ctx.fillStyle = '#cbd5e1';
+            ctx.fillStyle = p.subtle ? '#94a3b8' : '#cbd5e1';
           }
-          ctx.fillText(p.text, pillX + 13, rowY + pillLayout.pillH / 2 + 0.5, p.w - 26);
+          ctx.font = `${p.fontWeight} ${p.fontSize}px ${fontSans}`;
+          ctx.fillText(p.text, pillX + p.padX, py + p.h / 2 + 0.5, p.w - p.padX * 2);
           pillX += p.w + pillLayout.pillGapX;
         });
-        rowY += pillLayout.pillH + pillLayout.pillGapY;
+        rowY += row.height + pillLayout.pillGapY;
       });
 
       headerY += pillLayout.totalHeight + 13;
@@ -2705,7 +2902,7 @@
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    const footerLeft = `${meta.title || 'Canción'}${meta.artist ? ' — ' + meta.artist : ''}`;
+    const footerLeft = `${meta.title || 'Canción'}${meta.artist ? ' — ' + meta.artist : ''}${meta.singer ? '  •  Canta: ' + meta.singer : ''}`;
     const footerRight = `Página ${pageIndex + 1} de ${totalPages}`;
     ctx.font = `600 14.5px ${fontSans}`;
     ctx.fillStyle = '#94a3b8';
@@ -2817,8 +3014,7 @@
       const STANZA_GAP = PDF_METRICS.STANZA_GAP;
       const displayKey = state.currentKey || state.originalKey || 'C';
 
-      const pillLayout = layoutPdfHeaderPills(measureCtx, meta, displayKey, INNER_W, fontSans);
-      const firstPageHeaderEnd = PDF_METRICS.PAD_TOP + 45 + (meta.artist ? 32 : 5) + pillLayout.totalHeight + 13 + 14;
+      const firstPageHeaderEnd = getPdfFirstPageContentStartY(measureCtx, meta, displayKey, INNER_W, fontSans);
       const contPageHeaderEnd = PDF_METRICS.PAD_TOP;
       const footerTop = PDF_METRICS.PAGE_H - PDF_METRICS.PAD_BOTTOM - 20 - 12;
 
